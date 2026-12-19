@@ -27,6 +27,9 @@ class ClientModel {
   final String referrerName;
   final String referrerPhone;
   final String address;
+  final String passportUrl;
+  final String recepisseUrl;
+  final String domicileUrl;
   final DateTime? nextPaymentDate;
   final ClientStatus status;
 
@@ -42,6 +45,9 @@ class ClientModel {
     this.referrerName = '',
     this.referrerPhone = '',
     this.address = '',
+    this.passportUrl = '',
+    this.recepisseUrl = '',
+    this.domicileUrl = '',
     this.nextPaymentDate,
     this.status = ClientStatus.pendingInfo,
   });
@@ -60,6 +66,9 @@ class ClientModel {
       referrerName: data['referrerName'] ?? '',
       referrerPhone: data['referrerPhone'] ?? '',
       address: data['address'] ?? '',
+      passportUrl: data['passportUrl'] ?? '',
+      recepisseUrl: data['recepisseUrl'] ?? '',
+      domicileUrl: data['domicileUrl'] ?? '',
       nextPaymentDate: (data['nextPaymentDate'] as Timestamp?)?.toDate(),
       status: statusFromString(data['status']),
     );

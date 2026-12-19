@@ -1,6 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/client_model.dart';
 
+class InfoSubmissionClosedException implements Exception {
+  @override
+  String toString() => 'Your information has already been approved.';
+}
+
 class FirestoreService {
   final _db = FirebaseFirestore.instance;
   CollectionReference<Map<String, dynamic>> get _clients => _db.collection('clients');
@@ -22,12 +27,45 @@ class FirestoreService {
     return _clients.doc(id).snapshots().map(ClientModel.fromDoc);
   }
 
-  /// Client fills this in once, right after their first login.
-  Future<void> submitInfo(String id, Map<String, dynamic> fields) async {
-    await _clients.doc(id).update({
-      ...fields,
-      'status': 'pendingConfirmation',
+  static const _documentFields = ['passportUrl', 'recepisseUrl', 'domicileUrl'];
+
+  /// Submits or updates information only while the account awaits approval.
+  /// Returns the URLs of documents that were replaced by this submission.
+  Future<List<String>> submitInfo(String id, Map<String, dynamic> fields) async {
+    final ref = _clients.doc(id);
+    return _db.runTransaction((transaction) async {
+      final snapshot = await transaction.get(ref);
+      final data = snapshot.data();
+      if (data == null) throw StateError('Client account no longer exists.');
+      final status = statusFromString(data['status']);
+      if (status != ClientStatus.pendingInfo &&
+          status != ClientStatus.pendingConfirmation) {
+        throw InfoSubmissionClosedException();
+      }
+
+      final replacedUrls = <String>[];
+      final retainedUrls = <String>{};
+      for (final field in _documentFields) {
+        final oldUrl = data[field] as String? ?? '';
+        final newUrl = fields[field] as String? ?? oldUrl;
+        if (newUrl.isEmpty) throw StateError('All three documents are required.');
+        retainedUrls.add(newUrl);
+        if (oldUrl.isNotEmpty && oldUrl != newUrl) replacedUrls.add(oldUrl);
+      }
+
+      transaction.update(ref, {
+        ...fields,
+        'status': 'pendingConfirmation',
+        'infoUpdatedAt': FieldValue.serverTimestamp(),
+      });
+      return replacedUrls.where((url) => !retainedUrls.contains(url)).toSet().toList();
     });
+  }
+
+  Future<Set<String>> getDocumentUrls(String id) async {
+    final snapshot = await _clients.doc(id).get(const GetOptions(source: Source.server));
+    final data = snapshot.data() ?? {};
+    return _documentFields.map((field) => data[field]).whereType<String>().toSet();
   }
 
   Stream<List<Map<String, dynamic>>> watchNotifications(String clientId) {

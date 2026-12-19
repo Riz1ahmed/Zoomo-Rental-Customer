@@ -4,7 +4,6 @@ import '../models/client_model.dart';
 import '../services/firestore_service.dart';
 import '../services/session.dart';
 import 'info_form_screen.dart';
-import 'pending_screen.dart';
 import 'dashboard_screen.dart';
 
 /// Single entry point after login. Listens to the client's status and
@@ -19,6 +18,7 @@ class HomeRouterScreen extends StatefulWidget {
 
 class _HomeRouterScreenState extends State<HomeRouterScreen> {
   final _firestore = FirestoreService();
+  late final _clientStream = _firestore.watchClient(Session.instance.clientId!);
 
   @override
   void initState() {
@@ -44,10 +44,8 @@ class _HomeRouterScreenState extends State<HomeRouterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final clientId = Session.instance.clientId!;
-
     return StreamBuilder<ClientModel>(
-      stream: _firestore.watchClient(clientId),
+      stream: _clientStream,
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -55,9 +53,8 @@ class _HomeRouterScreenState extends State<HomeRouterScreen> {
         final client = snapshot.data!;
         switch (client.status) {
           case ClientStatus.pendingInfo:
-            return InfoFormScreen(client: client);
           case ClientStatus.pendingConfirmation:
-            return const PendingScreen();
+            return InfoFormScreen(client: client);
           case ClientStatus.active:
           case ClientStatus.blocked:
             return DashboardScreen(client: client);
