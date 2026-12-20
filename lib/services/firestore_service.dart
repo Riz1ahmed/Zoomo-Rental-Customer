@@ -1,9 +1,36 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/client_model.dart';
+import '../models/payment_record.dart';
 
 class InfoSubmissionClosedException implements Exception {
   @override
   String toString() => 'Your information has already been approved.';
+}
+
+class InfoSubmissionUnconfirmedException implements Exception {
+  @override
+  String toString() =>
+      'Could not confirm the save. Check your internet connection and try again.';
+}
+
+class InfoSubmissionConflictException implements Exception {
+  @override
+  String toString() =>
+      'Your saved information has changed. Review it and try again.';
+}
+
+class InfoSubmissionResult {
+  final String submissionId;
+  final Map<String, String> documentUrls;
+  final List<String> replacedUrls;
+
+  const InfoSubmissionResult({
+    required this.submissionId,
+    required this.documentUrls,
+    required this.replacedUrls,
+  });
 }
 
 class FirestoreService {
@@ -27,29 +54,61 @@ class FirestoreService {
     return _clients.doc(id).snapshots().map(ClientModel.fromDoc);
   }
 
+  Stream<List<PaymentRecord>> watchPayments(String clientId) {
+    return _db.collection('payments').where('clientId', isEqualTo: clientId)
+        .snapshots().map((snapshot) => snapshot.docs.map(PaymentRecord.fromDoc).toList()
+          ..sort(PaymentRecord.newestFirst));
+  }
+
   static const _documentFields = ['passportUrl', 'recepisseUrl', 'domicileUrl'];
 
   /// Submits or updates information only while the account awaits approval.
-  /// Returns the URLs of documents that were replaced by this submission.
-  Future<List<String>> submitInfo(String id, Map<String, dynamic> fields) async {
+  /// Confirms the save through either the transaction response or a server
+  /// snapshot, so a delayed transaction callback cannot leave the UI waiting.
+  Future<InfoSubmissionResult> submitInfo(
+    String id,
+    Map<String, dynamic> fields, {
+    required String? expectedSubmissionId,
+  }) async {
     final ref = _clients.doc(id);
-    return _db.runTransaction((transaction) async {
+    final submissionId = _clients.doc().id;
+    InfoSubmissionResult? submitted;
+    final confirmation = Completer<InfoSubmissionResult>();
+    final subscription = ref.snapshots(includeMetadataChanges: true).listen((snapshot) {
+      if (!snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites &&
+          snapshot.data()?['infoSubmissionId'] == submissionId &&
+          submitted != null && !confirmation.isCompleted) {
+        confirmation.complete(submitted!);
+      }
+    }, onError: (Object _) {
+      // The transaction response remains available if the listener fails.
+    });
+
+    final transactionFuture = _db.runTransaction((transaction) async {
       final snapshot = await transaction.get(ref);
       final data = snapshot.data();
       if (data == null) throw StateError('Client account no longer exists.');
+      // If the server already committed this exact attempt, a retry is
+      // successful even if the original acknowledgement was lost.
+      if (data['infoSubmissionId'] == submissionId && submitted != null) {
+        return submitted!;
+      }
       final status = statusFromString(data['status']);
       if (status != ClientStatus.pendingInfo &&
           status != ClientStatus.pendingConfirmation) {
         throw InfoSubmissionClosedException();
       }
+      if (data['infoSubmissionId'] != expectedSubmissionId) {
+        throw InfoSubmissionConflictException();
+      }
 
       final replacedUrls = <String>[];
-      final retainedUrls = <String>{};
+      final retainedUrls = <String, String>{};
       for (final field in _documentFields) {
         final oldUrl = data[field] as String? ?? '';
         final newUrl = fields[field] as String? ?? oldUrl;
         if (newUrl.isEmpty) throw StateError('All three documents are required.');
-        retainedUrls.add(newUrl);
+        retainedUrls[field] = newUrl;
         if (oldUrl.isNotEmpty && oldUrl != newUrl) replacedUrls.add(oldUrl);
       }
 
@@ -57,15 +116,40 @@ class FirestoreService {
         ...fields,
         'status': 'pendingConfirmation',
         'infoUpdatedAt': FieldValue.serverTimestamp(),
+        'infoSubmissionId': submissionId,
       });
-      return replacedUrls.where((url) => !retainedUrls.contains(url)).toSet().toList();
-    });
-  }
+      final result = InfoSubmissionResult(
+        submissionId: submissionId,
+        documentUrls: retainedUrls,
+        replacedUrls: replacedUrls.where((url) => !retainedUrls.values.contains(url)).toSet().toList(),
+      );
+      submitted = result;
+      return result;
+    }, timeout: const Duration(seconds: 15), maxAttempts: 3);
 
-  Future<Set<String>> getDocumentUrls(String id) async {
-    final snapshot = await _clients.doc(id).get(const GetOptions(source: Source.server));
-    final data = snapshot.data() ?? {};
-    return _documentFields.map((field) => data[field]).whereType<String>().toSet();
+    try {
+      return await Future.any([transactionFuture, confirmation.future])
+          .timeout(const Duration(seconds: 40));
+    } catch (error) {
+      final definiteRejection = error is InfoSubmissionClosedException ||
+          error is InfoSubmissionConflictException || error is StateError ||
+          (error is FirebaseException && error.code == 'permission-denied');
+      if (submitted == null && definiteRejection) rethrow;
+      // A disconnect may occur after the server commits the write. Verify
+      // this specific submission before telling the client it did not save.
+      try {
+        final snapshot = await ref.get(const GetOptions(source: Source.server))
+            .timeout(const Duration(seconds: 8));
+        if (snapshot.data()?['infoSubmissionId'] == submissionId && submitted != null) {
+          return submitted!;
+        }
+      } catch (_) {
+        // The outcome is still uncertain while the server is unreachable.
+      }
+      throw InfoSubmissionUnconfirmedException();
+    } finally {
+      unawaited(subscription.cancel());
+    }
   }
 
   Stream<List<Map<String, dynamic>>> watchNotifications(String clientId) {

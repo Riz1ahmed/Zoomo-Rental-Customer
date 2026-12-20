@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -11,8 +12,9 @@ import 'login_screen.dart';
 
 class InfoFormScreen extends StatefulWidget {
   final ClientModel client;
+  final FirestoreService? firestore;
 
-  const InfoFormScreen({super.key, required this.client});
+  const InfoFormScreen({super.key, required this.client, this.firestore});
 
   @override
   State<InfoFormScreen> createState() => _InfoFormScreenState();
@@ -20,9 +22,22 @@ class InfoFormScreen extends StatefulWidget {
 
 class _InfoFormScreenState extends State<InfoFormScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final _firestore = FirestoreService();
+  late final _firestore = widget.firestore ?? FirestoreService();
   late final _storage = StorageService();
   bool _saving = false;
+  String _savingMessage = '';
+  InfoSubmissionResult? _confirmedSubmission;
+
+  bool get _awaitingApproval =>
+      widget.client.status == ClientStatus.pendingConfirmation ||
+      _confirmedSubmission != null;
+
+  String get _passportUrl =>
+      _confirmedSubmission?.documentUrls['passportUrl'] ?? widget.client.passportUrl;
+  String get _recepisseUrl =>
+      _confirmedSubmission?.documentUrls['recepisseUrl'] ?? widget.client.recepisseUrl;
+  String get _domicileUrl =>
+      _confirmedSubmission?.documentUrls['domicileUrl'] ?? widget.client.domicileUrl;
 
   late final _fullNameCtrl =
       TextEditingController(text: widget.client.fullName);
@@ -53,9 +68,9 @@ class _InfoFormScreenState extends State<InfoFormScreen> {
     if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
     final client = widget.client;
-    if ((_passportFile == null && client.passportUrl.isEmpty) ||
-        (_recepisseFile == null && client.recepisseUrl.isEmpty) ||
-        (_domicileFile == null && client.domicileUrl.isEmpty)) {
+    if ((_passportFile == null && _passportUrl.isEmpty) ||
+        (_recepisseFile == null && _recepisseUrl.isEmpty) ||
+        (_domicileFile == null && _domicileUrl.isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('All three documents are required.')),
       );
@@ -63,6 +78,8 @@ class _InfoFormScreenState extends State<InfoFormScreen> {
     }
 
     final clientId = client.id;
+    final wasAwaitingApproval = _awaitingApproval;
+    final expectedSubmissionId = _confirmedSubmission?.submissionId ?? client.infoSubmissionId;
     final replacements = {
       'passport': _passportFile,
       'recepisse': _recepisseFile,
@@ -77,13 +94,23 @@ class _InfoFormScreenState extends State<InfoFormScreen> {
     };
     final uploadedUrls = <String, String>{};
     bool writeAttempted = false;
-    setState(() => _saving = true);
+    final filesToUpload = replacements.entries.where((entry) => entry.value != null).toList();
+    setState(() {
+      _saving = true;
+      _savingMessage = 'Preparing information...';
+    });
     try {
-      for (final entry in replacements.entries) {
-        final file = entry.value;
-        if (file == null) continue;
-        final bytes = await ImageUtil.prepareDocumentForUpload(file);
+      for (var index = 0; index < filesToUpload.length; index++) {
         if (!mounted) throw InfoSubmissionClosedException();
+        final entry = filesToUpload[index];
+        final progress = '${index + 1}/${filesToUpload.length}';
+        setState(() => _savingMessage = 'Preparing document $progress...');
+        final bytes = await ImageUtil.prepareDocumentForUpload(entry.value!)
+            .timeout(const Duration(seconds: 45), onTimeout: () {
+          throw TimeoutException('Preparing the document took too long. Please try again.');
+        });
+        if (!mounted) throw InfoSubmissionClosedException();
+        setState(() => _savingMessage = 'Uploading document $progress...');
         uploadedUrls['${entry.key}Url'] = await _storage.uploadDocument(
           clientId: clientId,
           docType: entry.key,
@@ -92,60 +119,85 @@ class _InfoFormScreenState extends State<InfoFormScreen> {
       }
 
       if (!mounted) throw InfoSubmissionClosedException();
+      setState(() => _savingMessage = 'Saving information...');
       writeAttempted = true;
-      final replacedUrls = await _firestore.submitInfo(clientId, {
+      final result = await _firestore.submitInfo(clientId, {
         ...fields,
         ...uploadedUrls,
-      });
+      }, expectedSubmissionId: expectedSubmissionId);
 
-      // Old files remain available until the new URLs have been committed.
-      for (final url in replacedUrls) {
-        await _storage.deleteDocument(clientId, url);
-      }
+      // The confirmed save can finish immediately even if deleting old
+      // Storage objects takes longer or the live client stream is delayed.
+      unawaited(_deleteDocuments(clientId, result.replacedUrls));
       if (!mounted) return;
       setState(() {
+        _confirmedSubmission = widget.client.infoSubmissionId == result.submissionId
+            ? null : result;
         _passportFile = null;
         _recepisseFile = null;
         _domicileFile = null;
       });
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(client.status == ClientStatus.pendingConfirmation
+        content: Text(wasAwaitingApproval
             ? 'Information updated.'
             : 'Information submitted. Awaiting admin approval.'),
       ));
     } catch (e) {
-      await _cleanupFailedUploads(
-        clientId,
-        uploadedUrls.values,
-        writeAttempted && e is! InfoSubmissionClosedException,
-      );
+      // Keep staged files when a server commit could still have succeeded.
+      // Deletion during an uncertain transaction could break a saved URL.
+      if (!writeAttempted || e is! InfoSubmissionUnconfirmedException) {
+        unawaited(_deleteDocuments(clientId, uploadedUrls.values));
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('Error: $e')));
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _savingMessage = '';
+        });
+      }
     }
   }
 
-  Future<void> _cleanupFailedUploads(
-    String clientId,
-    Iterable<String> urls,
-    bool checkReferences,
-  ) async {
-    if (urls.isEmpty) return;
-    var referenced = <String>{};
-    if (checkReferences) {
-      try {
-        referenced = await _firestore.getDocumentUrls(clientId);
-      } catch (_) {
-        // If the commit outcome cannot be checked, keep the files so a
-        // committed document never points to a deleted image.
-        return;
-      }
-    }
+  Future<void> _deleteDocuments(String clientId, Iterable<String> urls) async {
     for (final url in urls) {
-      if (!referenced.contains(url)) await _storage.deleteDocument(clientId, url);
+      await _storage.deleteDocument(clientId, url);
     }
+  }
+
+  @override
+  void didUpdateWidget(covariant InfoFormScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.client.infoSubmissionId != oldWidget.client.infoSubmissionId) {
+      _confirmedSubmission = null;
+    }
+  }
+
+  void _previewDocument(String label, File? file, String existingUrl) {
+    Widget imageError(BuildContext context, Object error, StackTrace? stackTrace) {
+      return const Center(child: Text('Unable to preview this document.'));
+    }
+
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (context) => Scaffold(
+        appBar: AppBar(title: Text(label)),
+        body: SizedBox.expand(
+          child: InteractiveViewer(
+            minScale: 1,
+            maxScale: 6,
+            child: file != null
+                ? Image.file(file, fit: BoxFit.contain, cacheWidth: 2400, errorBuilder: imageError)
+                : Image.network(existingUrl, fit: BoxFit.contain,
+                    errorBuilder: imageError,
+                    loadingBuilder: (context, child, progress) => progress == null
+                        ? child
+                        : const Center(child: CircularProgressIndicator())),
+          ),
+        ),
+      ),
+    ));
   }
 
   Widget _docPicker({
@@ -195,6 +247,13 @@ class _InfoFormScreenState extends State<InfoFormScreen> {
                 ],
               ),
             ),
+            IconButton(
+              tooltip: 'Preview $label',
+              onPressed: hasDocument && !_saving
+                  ? () => _previewDocument(label, file, existingUrl)
+                  : null,
+              icon: const Icon(Icons.visibility_outlined),
+            ),
             if (file != null)
               IconButton(
                 tooltip: 'Remove selection',
@@ -226,7 +285,7 @@ class _InfoFormScreenState extends State<InfoFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final awaitingApproval = widget.client.status == ClientStatus.pendingConfirmation;
+    final awaitingApproval = _awaitingApproval;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Your Information'),
@@ -297,7 +356,7 @@ class _InfoFormScreenState extends State<InfoFormScreen> {
             _docPicker(
               label: 'Passport Copy',
               file: _passportFile,
-              existingUrl: widget.client.passportUrl,
+              existingUrl: _passportUrl,
               onClear: () => setState(() => _passportFile = null),
               onPick: () async {
                 final f = await _pickFile();
@@ -308,7 +367,7 @@ class _InfoFormScreenState extends State<InfoFormScreen> {
             _docPicker(
               label: 'Récépissé / Séjour Copy',
               file: _recepisseFile,
-              existingUrl: widget.client.recepisseUrl,
+              existingUrl: _recepisseUrl,
               onClear: () => setState(() => _recepisseFile = null),
               onPick: () async {
                 final f = await _pickFile();
@@ -319,7 +378,7 @@ class _InfoFormScreenState extends State<InfoFormScreen> {
             _docPicker(
               label: 'Domicile / Proof of Address',
               file: _domicileFile,
-              existingUrl: widget.client.domicileUrl,
+              existingUrl: _domicileUrl,
               onClear: () => setState(() => _domicileFile = null),
               onPick: () async {
                 final f = await _pickFile();
@@ -330,11 +389,17 @@ class _InfoFormScreenState extends State<InfoFormScreen> {
             ElevatedButton(
               onPressed: _saving ? null : _submit,
               child: _saving
-                  ? const SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.black))
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(
+                          height: 18, width: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 10),
+                        Flexible(child: Text(_savingMessage)),
+                      ],
+                    )
                   : Text(awaitingApproval ? 'Update' : 'Submit'),
             ),
           ],

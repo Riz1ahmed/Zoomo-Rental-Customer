@@ -24,12 +24,14 @@ class ClientModel {
   final String battery1;
   final String battery2;
   final String rentalAmount;
+  final bool showRentalAmount;
   final String referrerName;
   final String referrerPhone;
   final String address;
   final String passportUrl;
   final String recepisseUrl;
   final String domicileUrl;
+  final String? infoSubmissionId;
   final DateTime? nextPaymentDate;
   final ClientStatus status;
 
@@ -42,12 +44,14 @@ class ClientModel {
     this.battery1 = '',
     this.battery2 = '',
     this.rentalAmount = '',
+    this.showRentalAmount = false,
     this.referrerName = '',
     this.referrerPhone = '',
     this.address = '',
     this.passportUrl = '',
     this.recepisseUrl = '',
     this.domicileUrl = '',
+    this.infoSubmissionId,
     this.nextPaymentDate,
     this.status = ClientStatus.pendingInfo,
   });
@@ -63,12 +67,14 @@ class ClientModel {
       battery1: data['battery1'] ?? '',
       battery2: data['battery2'] ?? '',
       rentalAmount: data['rentalAmount'] ?? '',
+      showRentalAmount: data['showRentalAmount'] == true,
       referrerName: data['referrerName'] ?? '',
       referrerPhone: data['referrerPhone'] ?? '',
       address: data['address'] ?? '',
       passportUrl: data['passportUrl'] ?? '',
       recepisseUrl: data['recepisseUrl'] ?? '',
       domicileUrl: data['domicileUrl'] ?? '',
+      infoSubmissionId: data['infoSubmissionId'] as String?,
       nextPaymentDate: (data['nextPaymentDate'] as Timestamp?)?.toDate(),
       status: statusFromString(data['status']),
     );
