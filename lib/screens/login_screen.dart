@@ -12,7 +12,7 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _usernameCtrl = TextEditingController();
+  final _usernameCtrl = TextEditingController(text: Session.instance.lastUsername ?? '');
   final _passwordCtrl = TextEditingController();
   bool _loading = false;
   String? _error;
@@ -34,7 +34,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final clientId = await firestore.login(username, password);
       if (!mounted) return;
       if (clientId != null) {
-        await Session.instance.login(clientId);
+        await Session.instance.login(clientId, username: username);
         if (!mounted) return;
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const HomeRouterScreen()),
@@ -47,6 +47,13 @@ class _LoginScreenState extends State<LoginScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  @override
+  void dispose() {
+    _usernameCtrl.dispose();
+    _passwordCtrl.dispose();
+    super.dispose();
   }
 
   @override

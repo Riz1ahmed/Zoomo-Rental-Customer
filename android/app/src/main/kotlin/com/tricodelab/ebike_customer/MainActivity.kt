@@ -1,4 +1,4 @@
-package com.example.ebike_customer
+package com.tricodelab.ebike_customer
 
 import io.flutter.embedding.android.FlutterActivity
 

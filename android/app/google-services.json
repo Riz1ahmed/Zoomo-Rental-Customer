@@ -26,6 +26,44 @@
     },
     {
       "client_info": {
+        "mobilesdk_app_id": "1:996921107284:android:037d088c1c7b9648971ec1",
+        "android_client_info": {
+          "package_name": "com.tricodelab.ebike_admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBbGooOplStWW6z9-6lChIlB3ARKhizCak"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:996921107284:android:e0953a30c2c6331e971ec1",
+        "android_client_info": {
+          "package_name": "com.tricodelab.ebike_customer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBbGooOplStWW6z9-6lChIlB3ARKhizCak"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:996921107284:android:676584f31f3353fe971ec1",
         "android_client_info": {
           "package_name": "com.zoomo_rental.husain"

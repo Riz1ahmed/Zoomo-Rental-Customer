@@ -15,7 +15,7 @@ class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key, required this.client, this.firestore});
 
   Future<void> _logout(BuildContext context) async {
-    await Session.instance.logout();
+    await Session.instance.logout(username: client.username);
     if (!context.mounted) return;
     Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));
   }

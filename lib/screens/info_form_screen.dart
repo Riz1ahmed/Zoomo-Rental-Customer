@@ -267,7 +267,7 @@ class _InfoFormScreenState extends State<InfoFormScreen> {
   }
 
   Future<void> _logout(BuildContext context) async {
-    await Session.instance.logout();
+    await Session.instance.logout(username: widget.client.username);
     if (!context.mounted) return;
     Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const LoginScreen()));
