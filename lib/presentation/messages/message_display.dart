@@ -32,7 +32,7 @@ class MessageDisplay {
   Color get messageIconColor => read ? RentalDesign.muted : RentalDesign.ink;
   IconData get messageIcon => switch (message.type) {
     RentalMessageType.bikeAssignment => Icons.pedal_bike,
-    RentalMessageType.battery => Icons.battery_std,
+    RentalMessageType.battery => Icons.battery_0_bar_outlined,
     RentalMessageType.payment => Icons.account_balance_wallet_outlined,
     RentalMessageType.account => Icons.person_outline,
     RentalMessageType.manual => Icons.chat_outlined,

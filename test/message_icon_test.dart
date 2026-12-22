@@ -8,7 +8,7 @@ void main() {
   test('stored notification type controls customer icon, not title', () {
     final examples = {
       'bikeAssignment': (RentalMessageType.bikeAssignment, Icons.pedal_bike),
-      'battery': (RentalMessageType.battery, Icons.battery_std),
+      'battery': (RentalMessageType.battery, Icons.battery_0_bar_outlined),
       'payment': (
         RentalMessageType.payment,
         Icons.account_balance_wallet_outlined,
