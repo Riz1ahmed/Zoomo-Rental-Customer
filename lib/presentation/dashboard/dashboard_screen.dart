@@ -1,156 +1,219 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:ebike_customer/presentation/auth/session_actions.dart';
-import 'package:ebike_customer/presentation/messages/recent_notifications.dart';
-import 'dashboard_state.dart';
 import 'package:flutter/material.dart';
-import 'package:ebike_customer/domain/entities/client_model.dart';
-import 'package:ebike_customer/presentation/common/theme.dart';
-import 'package:ebike_customer/presentation/auth/login_screen.dart';
-import 'package:ebike_customer/presentation/payments/payment_history_screen.dart';
+
+import '../../domain/entities/client_model.dart';
+import '../auth/session_actions.dart';
+import '../auth/confirm_logout.dart';
+import '../common/rental_design.dart';
+import '../common/widgets/rental_header.dart';
+import '../common/widgets/rental_primary_button.dart';
+import '../common/widgets/rental_surface.dart';
+import '../common/widgets/rental_status_chip.dart';
+import '../messages/recent_notifications.dart';
+import '../payments/payment_history_screen.dart';
+import 'dashboard_state.dart';
+import 'active_status_indicator.dart';
 
 class DashboardScreen extends ConsumerWidget {
   final ClientModel client;
   const DashboardScreen({super.key, required this.client});
 
-  Future<void> _logout(BuildContext context, WidgetRef ref) async {
-    await ref.read(sessionActionsProvider).logout(username: client.username);
-    if (!context.mounted) return;
-    Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const LoginScreen()));
-  }
+  Future<void> _logout(BuildContext context, WidgetRef ref) => confirmLogout(
+    context,
+    logout: () =>
+        ref.read(sessionActionsProvider).logout(username: client.username),
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final view = ref.watch(dashboardViewProvider(client));
-    final paymentState = view.payment;
-
+    void history() => Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => PaymentHistoryScreen(client: client)),
+    );
     return Scaffold(
-      appBar: AppBar(
-        title: Text.rich(
-          TextSpan(
-            text: view.greeting,
-            children: [
-              if (view.usernameSuffix != null)
-                TextSpan(
-                  text: view.usernameSuffix,
-                  style: const TextStyle(
-                      fontSize: 13, color: AppColors.textSecondary),
-                ),
-            ],
-          ),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+      appBar: RentalHeader(
+        title: view.greeting,
+        subtitle: view.usernameSuffix,
+        action: RentalIconAction(
+          icon: Icons.logout,
+          tooltip: 'Logout',
+          onPressed: () => _logout(context, ref),
         ),
-        actions: [
-          IconButton(
-              onPressed: () => _logout(context, ref),
-              icon: const Icon(Icons.logout))
-        ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            color: view.statusColor?.withValues(alpha: 0.12),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: view.statusIcon == null
-                  ? Text(view.statusLabel)
-                  : Row(children: [
-                      Icon(view.statusIcon, color: view.statusColor),
-                      const SizedBox(width: 12),
-                      Expanded(
-                          child: Text(view.statusLabel,
-                              style: TextStyle(
-                                  color: view.statusColor,
-                                  fontWeight: FontWeight.w600))),
-                    ]),
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (view.showRentalDetails)
-            Card(
-              color: paymentState.color.withValues(alpha: 0.18),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(paymentState.icon,
-                            color: paymentState.color, size: 18),
-                        const SizedBox(width: 8),
-                        Text(
-                          paymentState.title,
-                          style: TextStyle(
-                            color: paymentState.color,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      view.paymentDate,
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          children: [
+            RentalSurface(
+              color: view.statusBackground,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: [
+                  if (view.showActiveIndicator) ...[
+                    const ActiveStatusIndicator(),
+                    const SizedBox(width: 8),
+                  ] else if (view.statusIcon != null) ...[
+                    Icon(view.statusIcon, color: view.statusColor, size: 23),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: Text(
+                      view.statusLabel,
                       style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: paymentState.color,
+                        color: view.statusColor ?? RentalDesign.ink,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    TextButton.icon(
-                      onPressed: () =>
-                          Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => PaymentHistoryScreen(client: client),
-                      )),
-                      icon: const Icon(Icons.receipt_long_outlined),
-                      label: const Text('Payment History'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (view.showRentalDetails) ...[
+              RentalSurface(
+                color: RentalDesign.ink,
+                radius: 24,
+                padding: const EdgeInsets.fromLTRB(18, 15, 18, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      view.payment.title,
+                      style: TextStyle(
+                        color: view.paymentLabelColor,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      view.paymentDate,
+                      style: const TextStyle(
+                        fontSize: 32,
+                        height: 1.1,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    RentalPrimaryButton(
+                      label: 'Payment History',
+                      onPressed: history,
                     ),
                   ],
                 ),
               ),
-            ),
-          const SizedBox(height: 16),
-          if (!view.showRentalDetails)
-            TextButton.icon(
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => PaymentHistoryScreen(client: client))),
-                icon: const Icon(Icons.receipt_long_outlined),
-                label: const Text('Payment History')),
-          if (view.showRentalDetails)
-            Card(
-              child: Padding(
+              const SizedBox(height: 10),
+              RentalSurface(
+                radius: 22,
                 padding: const EdgeInsets.all(16),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final row in view.rentalRows)
-                      _row(row.label, row.value),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.pedal_bike,
+                          size: 36,
+                          color: RentalDesign.ink,
+                        ),
+                        const SizedBox(width: 10),
+                        if (view.bikeNumber != null)
+                          Expanded(
+                            child: _RentalValue(
+                              label: 'Bike Number',
+                              value: view.bikeNumber!,
+                            ),
+                          ),
+                        if (view.monthlyRent != null)
+                          Expanded(
+                            child: _RentalValue(
+                              label: 'Rental Amount',
+                              value: view.monthlyRent!,
+                              end: true,
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (view.batteryLabel != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        view.batteryLabel!,
+                        style: const TextStyle(
+                          color: RentalDesign.muted,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final item in view.batteryItems)
+                            RentalStatusChip(
+                              label: item.label,
+                              color: item.isMain
+                                  ? RentalDesign.green
+                                  : RentalDesign.ink,
+                              background: item.isMain
+                                  ? RentalDesign.greenTint
+                                  : RentalDesign.background,
+                            ),
+                        ],
+                      ),
+                    ],
+                    if (view.batteryWarning != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        view.batteryWarning!,
+                        style: const TextStyle(
+                          color: RentalDesign.muted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
-            ),
-          const SizedBox(height: 24),
-          RecentNotifications(key: ValueKey(client.id), clientId: client.id),
-        ],
+            ] else
+              RentalPrimaryButton(label: 'Payment History', onPressed: history),
+            const SizedBox(height: 14),
+            RecentNotifications(key: ValueKey(client.id), clientId: client.id),
+          ],
+        ),
       ),
     );
   }
+}
 
-  Widget _row(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: const TextStyle(color: AppColors.textSecondary)),
-          Text(value,
-              style: const TextStyle(
-                  color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
-        ],
+class _RentalValue extends StatelessWidget {
+  final String label, value;
+  final bool end;
+  const _RentalValue({
+    required this.label,
+    required this.value,
+    this.end = false,
+  });
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: const TextStyle(color: RentalDesign.muted, fontSize: 12),
       ),
-    );
-  }
+      Text(
+        value,
+        style: const TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w800,
+          color: RentalDesign.ink,
+        ),
+        overflow: TextOverflow.ellipsis,
+        maxLines: 2,
+      ),
+    ],
+  );
 }

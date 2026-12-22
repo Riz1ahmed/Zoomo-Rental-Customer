@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../../domain/entities/rental_message.dart';
-import '../common/theme.dart';
+import '../common/rental_design.dart';
 
 class MessageDisplay {
   final RentalMessage message;
@@ -17,12 +18,46 @@ class MessageDisplay {
       ? 'Time unavailable'
       : DateFormat('dd MMM yyyy, HH:mm').format(message.createdAt!);
   String get semantics => read ? 'Read message' : 'Unread message';
-  Color? get cardColor =>
-      read ? null : AppColors.primary.withValues(alpha: 0.1);
+  Color? get cardColor => read ? null : RentalDesign.unreadTint;
   String get tooltip => read ? 'Read' : 'Unread';
   IconData get icon => read ? Icons.done_all : Icons.circle;
   double get iconSize => read ? 14 : 7;
-  Color get iconColor => read ? AppColors.textSecondary : AppColors.primary;
+  Color get iconColor => read ? RentalDesign.muted : RentalDesign.green;
   FontWeight get titleWeight => read ? FontWeight.normal : FontWeight.bold;
+  Color get background => cardColor ?? RentalDesign.surface;
+  Color get borderColor =>
+      read ? RentalDesign.border : RentalDesign.unreadBorder;
+  Color get iconBackground =>
+      read ? RentalDesign.background : RentalDesign.lime;
+  Color get messageIconColor => read ? RentalDesign.muted : RentalDesign.ink;
+  IconData get messageIcon => switch (message.type) {
+    RentalMessageType.bikeAssignment => Icons.pedal_bike,
+    RentalMessageType.battery => Icons.battery_std,
+    RentalMessageType.payment => Icons.account_balance_wallet_outlined,
+    RentalMessageType.account => Icons.person_outline,
+    RentalMessageType.manual => Icons.chat_outlined,
+    RentalMessageType.unknown => _legacyIcon,
+  };
+
+  // Pre-type historical notifications retain their previous recognizable
+  // icons. Only exact known account-status titles qualify for a person icon.
+  IconData get _legacyIcon {
+    final title = message.title.trim().toLowerCase();
+    if (const {
+      'account approved',
+      'account blocked',
+      'account unblocked',
+      'account inactive',
+      'account reactivated',
+    }.contains(title)) {
+      return Icons.person_outline;
+    }
+    if (title.contains('payment')) return Icons.account_balance_wallet_outlined;
+    if (title.contains('bike') || title.contains('cycle')) {
+      return Icons.pedal_bike;
+    }
+    return Icons.chat_outlined;
+  }
+
   bool get hasBody => message.message.isNotEmpty;
 }

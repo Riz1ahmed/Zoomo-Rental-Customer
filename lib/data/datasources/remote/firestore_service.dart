@@ -1,12 +1,15 @@
 import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../../../domain/entities/client_model.dart';
 import '../../../domain/entities/payment_record.dart';
 import '../../../domain/entities/info_submission.dart';
 import '../../../domain/entities/rental_message.dart';
-import '../../models/client_mapper.dart';
-import '../../models/payment_mapper.dart';
-import '../../models/message_mapper.dart';
+import '../../models/client_data_model.dart';
+import '../../models/client_submission_data_model.dart';
+import '../../models/payment_data_model.dart';
+import '../../models/message_data_model.dart';
 
 class _FirestoreCursor implements MessageCursor {
   final DocumentSnapshot<Map<String, dynamic>> snapshot;
@@ -23,7 +26,7 @@ class FirestoreService {
   /// means a real, admin-issued account.
   Future<String?> login(String username, String password) async {
     final query = await _clients
-        .where('username', isEqualTo: username.toLowerCase())
+        .where('username', isEqualTo: username)
         .where('password', isEqualTo: password)
         .limit(1)
         .get();
@@ -36,7 +39,13 @@ class FirestoreService {
         .doc(id)
         .snapshots(includeMetadataChanges: true)
         .where((doc) => doc.exists || !doc.metadata.isFromCache)
-        .map((doc) => doc.exists ? ClientMapper.fromDoc(doc) : null);
+        .map(
+          (doc) => doc.exists
+              ? ClientDataModel.fromJson(doc.data() ?? {})
+                    .copyWith(id: doc.id)
+                    .toEntity()
+              : null,
+        );
   }
 
   Stream<List<PaymentRecord>> watchPayments(String clientId) {
@@ -44,8 +53,18 @@ class FirestoreService {
         .collection('payments')
         .where('clientId', isEqualTo: clientId)
         .snapshots()
-        .map((snapshot) => snapshot.docs.map(PaymentMapper.fromDoc).toList()
-          ..sort(PaymentRecord.newestFirst));
+        .map(
+          (snapshot) =>
+              snapshot.docs
+                  .map(
+                    (doc) =>
+                        PaymentDataModel.fromJson(doc.data())
+                            .copyWith(id: doc.id)
+                            .toEntity(),
+                  )
+                  .toList()
+                ..sort(PaymentRecord.newestFirst),
+        );
   }
 
   static const _documentFields = ['passportUrl', 'recepisseUrl', 'domicileUrl'];
@@ -62,72 +81,80 @@ class FirestoreService {
     final submissionId = _clients.doc().id;
     InfoSubmissionResult? submitted;
     final confirmation = Completer<InfoSubmissionResult>();
-    final subscription =
-        ref.snapshots(includeMetadataChanges: true).listen((snapshot) {
-      if (!snapshot.metadata.isFromCache &&
-          !snapshot.metadata.hasPendingWrites &&
-          snapshot.data()?['infoSubmissionId'] == submissionId &&
-          submitted != null &&
-          !confirmation.isCompleted) {
-        confirmation.complete(submitted!);
-      }
-    }, onError: (Object _) {
-      // The transaction response remains available if the listener fails.
-    });
+    final subscription = ref
+        .snapshots(includeMetadataChanges: true)
+        .listen(
+          (snapshot) {
+            if (!snapshot.metadata.isFromCache &&
+                !snapshot.metadata.hasPendingWrites &&
+                snapshot.data()?['infoSubmissionId'] == submissionId &&
+                submitted != null &&
+                !confirmation.isCompleted) {
+              confirmation.complete(submitted!);
+            }
+          },
+          onError: (Object _) {
+            // The transaction response remains available if the listener fails.
+          },
+        );
 
-    final transactionFuture = _db.runTransaction((transaction) async {
-      final snapshot = await transaction.get(ref);
-      final data = snapshot.data();
-      if (data == null) throw StateError('Client account no longer exists.');
-      // If the server already committed this exact attempt, a retry is
-      // successful even if the original acknowledgement was lost.
-      if (data['infoSubmissionId'] == submissionId && submitted != null) {
-        return submitted!;
-      }
-      final status = ClientMapper.statusFromString(data['status']);
-      if (status != ClientStatus.pendingInfo &&
-          status != ClientStatus.pendingConfirmation) {
-        throw InfoSubmissionClosedException();
-      }
-      if (data['infoSubmissionId'] != expectedSubmissionId) {
-        throw InfoSubmissionConflictException();
-      }
-
-      final replacedUrls = <String>[];
-      final retainedUrls = <String, String>{};
-      for (final field in _documentFields) {
-        final oldUrl = data[field] as String? ?? '';
-        final newUrl = fields[field] as String? ?? oldUrl;
-        if (newUrl.isEmpty) {
-          throw StateError('All three documents are required.');
+    final transactionFuture = _db.runTransaction(
+      (transaction) async {
+        final snapshot = await transaction.get(ref);
+        final data = snapshot.data();
+        if (data == null) throw StateError('Client account no longer exists.');
+        // If the server already committed this exact attempt, a retry is
+        // successful even if the original acknowledgement was lost.
+        if (data['infoSubmissionId'] == submissionId && submitted != null) {
+          return submitted!;
         }
-        retainedUrls[field] = newUrl;
-        if (oldUrl.isNotEmpty && oldUrl != newUrl) replacedUrls.add(oldUrl);
-      }
+        final current = ClientSubmissionDataModel.fromJson(data);
+        final status = ClientDataModel.statusFromString(current.status);
+        if (status != ClientStatus.pendingInfo &&
+            status != ClientStatus.pendingConfirmation) {
+          throw InfoSubmissionClosedException();
+        }
+        if (current.infoSubmissionId != expectedSubmissionId) {
+          throw InfoSubmissionConflictException();
+        }
 
-      transaction.update(ref, {
-        ...fields,
-        'status': 'pendingConfirmation',
-        'infoUpdatedAt': FieldValue.serverTimestamp(),
-        'infoSubmissionId': submissionId,
-      });
-      final result = InfoSubmissionResult(
-        submissionId: submissionId,
-        documentUrls: retainedUrls,
-        replacedUrls: replacedUrls
-            .where((url) => !retainedUrls.values.contains(url))
-            .toSet()
-            .toList(),
-      );
-      submitted = result;
-      return result;
-    }, timeout: const Duration(seconds: 15), maxAttempts: 3);
+        final replacedUrls = <String>[];
+        final retainedUrls = <String, String>{};
+        for (final field in _documentFields) {
+          final oldUrl = current.documentUrls[field] ?? '';
+          final newUrl = fields[field] as String? ?? oldUrl;
+          if (newUrl.isEmpty) {
+            throw StateError('All three documents are required.');
+          }
+          retainedUrls[field] = newUrl;
+          if (oldUrl.isNotEmpty && oldUrl != newUrl) replacedUrls.add(oldUrl);
+        }
+
+        transaction.update(
+          ref,
+          ClientSubmissionDataModel.submissionPatch(fields, submissionId),
+        );
+        final result = InfoSubmissionResult(
+          submissionId: submissionId,
+          documentUrls: retainedUrls,
+          replacedUrls: replacedUrls
+              .where((url) => !retainedUrls.values.contains(url))
+              .toSet()
+              .toList(),
+        );
+        submitted = result;
+        return result;
+      },
+      timeout: const Duration(seconds: 15),
+      maxAttempts: 3,
+    );
 
     try {
       return await Future.any([transactionFuture, confirmation.future])
           .timeout(const Duration(seconds: 40));
     } catch (error) {
-      final definiteRejection = error is InfoSubmissionClosedException ||
+      final definiteRejection =
+          error is InfoSubmissionClosedException ||
           error is InfoSubmissionConflictException ||
           error is StateError ||
           (error is FirebaseException && error.code == 'permission-denied');
@@ -156,11 +183,17 @@ class FirestoreService {
         .collection('messages')
         .where('clientId', isEqualTo: clientId)
         .orderBy('createdAt', descending: true)
-        .limit(7)
         .snapshots()
-        .map((snap) => snap.docs
-            .map((doc) => MessageMapper.fromData(doc.id, doc.data()))
-            .toList());
+        .map(
+          (snap) => snap.docs
+              .map(
+                (doc) =>
+                    MessageDataModel.fromJson(doc.data())
+                        .copyWith(id: doc.id)
+                        .toEntity(),
+              )
+              .toList(),
+        );
   }
 
   Future<NotificationPage> loadNotifications(
@@ -180,10 +213,16 @@ class FirestoreService {
         .timeout(const Duration(seconds: 20));
     return NotificationPage(
       items: snapshot.docs
-          .map((doc) => MessageMapper.fromData(doc.id, doc.data()))
+          .map(
+            (doc) =>
+                MessageDataModel.fromJson(doc.data())
+                    .copyWith(id: doc.id)
+                    .toEntity(),
+          )
           .toList(),
-      cursor:
-          snapshot.docs.isEmpty ? after : _FirestoreCursor(snapshot.docs.last),
+      cursor: snapshot.docs.isEmpty
+          ? after
+          : _FirestoreCursor(snapshot.docs.last),
       hasMore: snapshot.docs.length == 25,
     );
   }
@@ -196,13 +235,15 @@ class FirestoreService {
         .timeout(const Duration(seconds: 15));
     final data = doc.data();
     if (data == null || data['clientId'] != clientId) return null;
-    return MessageMapper.fromData(doc.id, data);
+    return MessageDataModel.fromJson(data).copyWith(id: doc.id).toEntity();
   }
 
   /// Saves this device's push token on the client doc so Cloud Functions
   /// can send a reminder push later. Safe to call every login — it just
   /// overwrites the previous token.
   Future<void> saveFcmToken(String clientId, String token) async {
-    await _clients.doc(clientId).update({'fcmToken': token});
+    await _clients
+        .doc(clientId)
+        .update(ClientDataModel.legacyTokenPatch(token));
   }
 }

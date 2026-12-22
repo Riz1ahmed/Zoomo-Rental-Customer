@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
+
 import '../entities/info_submission.dart';
+import '../../core/utils/phone_number_utils.dart';
 import '../repositories/customer_repository.dart';
 import '../repositories/document_repository.dart';
 
@@ -18,6 +20,18 @@ class SubmitInformation {
     required bool Function() isOpen,
     required void Function(String) onProgress,
   }) async {
+    for (final (key, requiredPhone, label) in [
+      ('phone', true, 'Phone number'),
+      ('referrerPhone', false, 'Referrer phone number'),
+    ]) {
+      // Partial updates intentionally omit untouched invalid legacy numbers.
+      if (!fields.containsKey(key)) continue;
+      final value = fields[key];
+      final error = value is! String
+          ? 'Use digits only, optionally starting with +'
+          : phoneNumberError(value, isRequired: requiredPhone);
+      if (error != null) throw FormatException('$label: $error');
+    }
     final uploadedUrls = <String, String>{};
     bool writeAttempted = false;
     final files = replacements.entries.toList();
@@ -27,24 +41,29 @@ class SubmitInformation {
         final entry = files[index];
         final progress = '${index + 1}/${files.length}';
         onProgress('Preparing document $progress...');
-        final bytes = await entry.value().timeout(const Duration(seconds: 45),
-            onTimeout: () {
-          throw TimeoutException(
-              'Preparing the document took too long. Please try again.');
-        });
+        final bytes = await entry.value().timeout(
+          const Duration(seconds: 45),
+          onTimeout: () {
+            throw TimeoutException(
+              'Preparing the document took too long. Please try again.',
+            );
+          },
+        );
         if (!isOpen()) throw InfoSubmissionClosedException();
         onProgress('Uploading document $progress...');
         uploadedUrls['${entry.key}Url'] = await documents.uploadDocument(
-            clientId: clientId, docType: entry.key, bytes: bytes);
+          clientId: clientId,
+          docType: entry.key,
+          bytes: bytes,
+        );
       }
       if (!isOpen()) throw InfoSubmissionClosedException();
       onProgress('Saving information...');
       writeAttempted = true;
-      final result = await clients.submitInfo(
-        clientId,
-        {...fields, ...uploadedUrls},
-        expectedSubmissionId: expectedSubmissionId,
-      );
+      final result = await clients.submitInfo(clientId, {
+        ...fields,
+        ...uploadedUrls,
+      }, expectedSubmissionId: expectedSubmissionId);
       unawaited(_deleteDocuments(clientId, result.replacedUrls));
       return result;
     } catch (error) {

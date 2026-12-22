@@ -6,6 +6,9 @@
 
 *.freezed.dart
 *.g.dart
+# Keep persisted customer DTO generated sources reproducible in the app repo.
+!lib/data/models/*.freezed.dart
+!lib/data/models/*.g.dart
 
 # Files and directories created by pub
 .dart_tool/

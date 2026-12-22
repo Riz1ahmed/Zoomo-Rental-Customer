@@ -1,9 +1,11 @@
+import 'battery.dart';
+
 enum ClientStatus {
   pendingInfo,
   pendingConfirmation,
   active,
   blocked,
-  inactive
+  inactive,
 }
 
 class ClientModel {
@@ -12,8 +14,8 @@ class ClientModel {
   final String fullName;
   final String phone;
   final String bikeNumber;
-  final String battery1;
-  final String battery2;
+  final List<Battery> batteries;
+  final bool hasInvalidBatteryData;
   final String rentalAmount;
   final bool showRentalAmount;
   final String referrerName;
@@ -38,8 +40,8 @@ class ClientModel {
     this.fullName = '',
     this.phone = '',
     this.bikeNumber = '',
-    this.battery1 = '',
-    this.battery2 = '',
+    List<Battery> batteries = const [],
+    this.hasInvalidBatteryData = false,
     this.rentalAmount = '',
     this.showRentalAmount = false,
     this.referrerName = '',
@@ -51,5 +53,5 @@ class ClientModel {
     this.infoSubmissionId,
     this.nextPaymentDate,
     this.status = ClientStatus.pendingInfo,
-  });
+  }) : batteries = List.unmodifiable(batteries);
 }

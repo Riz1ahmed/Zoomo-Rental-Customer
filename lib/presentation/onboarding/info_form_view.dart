@@ -59,7 +59,7 @@ class InfoFormView {
   }
   String get description => awaitingApproval
       ? 'Your information is awaiting admin approval. You can update your information and documents until it is approved.'
-      : 'Please provide the following information before starting your rental. After you submit, the admin will confirm and your dashboard will be activated.';
+      : 'Complete your details to start your rental. Your dashboard activates after admin approval.';
   Color get descriptionColor =>
       awaitingApproval ? AppColors.warning : AppColors.textSecondary;
   String get submitLabel => awaitingApproval ? 'Update' : 'Submit';

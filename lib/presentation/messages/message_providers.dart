@@ -3,13 +3,18 @@ import '../../core/di/dependencies.dart';
 import '../../domain/entities/rental_message.dart';
 import 'message_read_store.dart';
 
-final recentMessagesProvider =
+/// One client-scoped stream shared between Home preview and authoritative counts.
+final allMessagesProvider =
     StreamProvider.autoDispose.family<List<RentalMessage>, String>(
-  (ref, clientId) => ref
-      .watch(messageUseCasesProvider)
-      .watchRecent(clientId)
-      .map((items) => items.take(7).toList()),
+  (ref, clientId) => ref.watch(messageUseCasesProvider).watchAll(clientId),
   retry: (_, __) => null,
+);
+
+final recentMessagesProvider =
+    Provider.autoDispose.family<AsyncValue<List<RentalMessage>>, String>(
+  (ref, clientId) => ref
+      .watch(allMessagesProvider(clientId))
+      .whenData((items) => items.take(7).toList()),
 );
 
 final messageDetailProvider = FutureProvider.autoDispose

@@ -1,8 +1,11 @@
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/di/dependencies.dart';
 import '../../core/utils/image_util.dart';
+import '../../core/utils/phone_number_utils.dart';
 import '../../domain/entities/info_submission.dart';
 import '../../domain/entities/client_model.dart';
 import 'info_form_view.dart';
@@ -25,18 +28,18 @@ class InfoFormState {
 
   InfoSubmissionResult? confirmedFor(String? remoteSubmissionId) =>
       confirmed != null &&
-              confirmedBaseId == remoteSubmissionId &&
-              confirmed!.submissionId != remoteSubmissionId
-          ? confirmed
-          : null;
+          confirmedBaseId == remoteSubmissionId &&
+          confirmed!.submissionId != remoteSubmissionId
+      ? confirmed
+      : null;
 
   InfoFormState progress(bool saving, String message) => InfoFormState(
-        submission: saving ? const AsyncLoading() : const AsyncData(null),
-        savingMessage: message,
-        selected: selected,
-        confirmed: confirmed,
-        confirmedBaseId: confirmedBaseId,
-      );
+    submission: saving ? const AsyncLoading() : const AsyncData(null),
+    savingMessage: message,
+    selected: selected,
+    confirmed: confirmed,
+    confirmedBaseId: confirmedBaseId,
+  );
 }
 
 final infoFormProvider = NotifierProvider.autoDispose
@@ -58,20 +61,44 @@ class InfoFormNotifier extends Notifier<InfoFormState> {
       selected[type] = file;
     }
     state = InfoFormState(
-        selected: Map.unmodifiable(selected),
-        confirmed: state.confirmed,
-        confirmedBaseId: state.confirmedBaseId);
+      selected: Map.unmodifiable(selected),
+      confirmed: state.confirmed,
+      confirmedBaseId: state.confirmedBaseId,
+    );
   }
 
-  Future<String> submitForm(
-      {required ClientModel client,
-      required Map<String, String> fields}) async {
+  Future<String> submitForm({
+    required ClientModel client,
+    required Map<String, String> fields,
+  }) async {
     final view = InfoFormView.from(client, state);
     if (!view.allDocumentsPresent) return 'All three documents are required.';
+    final patch = fields.map(
+      (key, value) => MapEntry(
+        key,
+        key == 'phone' || key == 'referrerPhone' ? value : value.trim(),
+      ),
+    );
+    if (client.awaitingApproval) {
+      if (isUnchangedInvalidPhone(
+        patch['phone'],
+        client.phone,
+        isRequired: true,
+      )) {
+        patch.remove('phone');
+      }
+      if (isUnchangedInvalidPhone(
+        patch['referrerPhone'],
+        client.referrerPhone,
+      )) {
+        patch.remove('referrerPhone');
+      }
+    }
     await submit(
-        fields: fields.map((key, value) => MapEntry(key, value.trim())),
-        expectedSubmissionId: view.submissionId,
-        remoteSubmissionId: client.infoSubmissionId);
+      fields: patch,
+      expectedSubmissionId: view.submissionId,
+      remoteSubmissionId: client.infoSubmissionId,
+    );
     return view.successMessage;
   }
 
@@ -99,7 +126,9 @@ class InfoFormNotifier extends Notifier<InfoFormState> {
       );
       if (ref.mounted) {
         state = InfoFormState(
-            confirmed: result, confirmedBaseId: remoteSubmissionId);
+          confirmed: result,
+          confirmedBaseId: remoteSubmissionId,
+        );
       }
       return result;
     } finally {

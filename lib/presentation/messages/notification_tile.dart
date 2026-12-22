@@ -1,11 +1,17 @@
+import '../common/widgets/rental_dialog.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'dart:async';
+
 import 'package:ebike_customer/presentation/messages/message_read_store.dart';
 import 'package:flutter/material.dart';
+
 import 'message_display.dart';
 
 import '../../domain/entities/rental_message.dart';
-import 'package:ebike_customer/presentation/common/theme.dart';
+import '../common/rental_design.dart';
+import '../common/widgets/rental_surface.dart';
 
 class NotificationTile extends ConsumerStatefulWidget {
   final RentalMessage notification;
@@ -48,29 +54,35 @@ class _NotificationTileState extends ConsumerState<NotificationTile> {
   }
 
   void _markRead() {
-    unawaited(_store.markRead(widget.clientId, _id).catchError((Object _) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text(
-                'Message opened, but its read status could not be saved on this device.')));
-      }
-    }));
+    unawaited(
+      _store.markRead(widget.clientId, _id).catchError((Object _) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Message opened, but its read status could not be saved on this device.',
+              ),
+            ),
+          );
+        }
+      }),
+    );
   }
 
   void _showDetails(BuildContext context, MessageDisplay view) {
     _markRead();
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        scrollable: true,
-        title: Text(notification.title),
+      builder: (dialogContext) => RentalDialog(
+        title: notification.title,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(view.sentAt,
-                style: const TextStyle(
-                    color: AppColors.textSecondary, fontSize: 12)),
+            Text(
+              view.sentAt,
+              style: const TextStyle(color: RentalDesign.muted, fontSize: 12),
+            ),
             if (view.hasBody) ...[
               const SizedBox(height: 16),
               SelectableText(notification.message),
@@ -89,83 +101,100 @@ class _NotificationTileState extends ConsumerState<NotificationTile> {
 
   @override
   Widget build(BuildContext context) {
-    final read = ref.watch(messageReadStoreProvider.select(
-        (receipts) => receipts[widget.clientId]?.contains(_id) ?? false));
+    final read = ref.watch(
+      messageReadStoreProvider.select(
+        (receipts) => receipts[widget.clientId]?.contains(_id) ?? false,
+      ),
+    );
     return _buildCard(context, MessageDisplay(notification, read));
   }
 
   Widget _buildCard(BuildContext context, MessageDisplay view) {
     return Semantics(
-        label: view.semantics,
-        child: Card(
-          color: view.cardColor,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => _showDetails(context, view),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              child: Row(
+      label: view.semantics,
+      child: RentalSurface(
+        color: view.background,
+        borderColor: view.borderColor,
+        radius: 16,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        onTap: () => _showDetails(context, view),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: view.iconBackground,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                view.messageIcon,
+                size: 25,
+                color: view.messageIconColor,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox(
-                    width: 64,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(view.date,
-                              maxLines: 1,
-                              style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.textSecondary)),
-                        ),
-                        if (view.time != null) ...[
-                          const SizedBox(height: 2),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(view.time!,
-                                maxLines: 1,
-                                style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textPrimary)),
-                          ),
-                        ],
-                      ],
+                  Text(
+                    notification.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: RentalDesign.ink,
                     ),
                   ),
-                  Tooltip(
-                      message: view.tooltip,
-                      child: Icon(view.icon,
-                          size: view.iconSize, color: view.iconColor)),
-                  const SizedBox(width: 8),
-                  Container(width: 1, height: 36, color: AppColors.border),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(notification.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: view.titleWeight)),
-                        if (view.hasBody) ...[
-                          const SizedBox(height: 2),
-                          Text(notification.message,
-                              maxLines: 1, overflow: TextOverflow.ellipsis),
-                        ],
-                      ],
+                  if (view.hasBody)
+                    Text(
+                      notification.message,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: RentalDesign.muted,
+                      ),
                     ),
+                  Wrap(
+                    spacing: 5,
+                    children: [
+                      Text(
+                        view.date,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: RentalDesign.muted,
+                        ),
+                      ),
+                      if (view.time != null)
+                        Text(
+                          view.time!,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: RentalDesign.muted,
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ),
             ),
-          ),
-        ));
+            const SizedBox(width: 6),
+            Tooltip(
+              message: view.tooltip,
+              child: Icon(
+                view.icon,
+                size: view.iconSize,
+                color: view.iconColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

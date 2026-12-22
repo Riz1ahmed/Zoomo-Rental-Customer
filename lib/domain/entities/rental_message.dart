@@ -1,17 +1,27 @@
+enum RentalMessageType {
+  bikeAssignment,
+  battery,
+  payment,
+  account,
+  manual,
+  unknown,
+}
+
 /// A message belonging to the current client; timestamps are platform-neutral.
 class RentalMessage {
+  /// Stable key used for read receipts, pagination deduplication and display.
   final String id;
-  final String messageId;
   final String title;
   final String message;
   final DateTime? createdAt;
+  final RentalMessageType type;
 
   const RentalMessage({
     required this.id,
-    this.messageId = '',
     this.title = '',
     this.message = '',
     this.createdAt,
+    this.type = RentalMessageType.unknown,
   });
 }
 

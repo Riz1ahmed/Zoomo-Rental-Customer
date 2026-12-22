@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:ebike_customer/domain/entities/info_submission.dart';
 import 'package:ebike_customer/domain/repositories/customer_repository.dart';
 import 'package:ebike_customer/domain/repositories/document_repository.dart';
@@ -11,8 +12,10 @@ class _Clients implements ClientRepository {
   String? expectedId;
   @override
   Future<InfoSubmissionResult> submitInfo(
-      String id, Map<String, dynamic> fields,
-      {required String? expectedSubmissionId}) async {
+    String id,
+    Map<String, dynamic> fields, {
+    required String? expectedSubmissionId,
+  }) async {
     this.fields = fields;
     expectedId = expectedSubmissionId;
     if (error != null) throw error!;
@@ -35,8 +38,7 @@ class _Documents implements DocumentRepository {
     required String clientId,
     required String docType,
     required Uint8List bytes,
-  }) async =>
-      'new-$docType';
+  }) async => 'new-$docType';
 
   @override
   Future<void> deleteDocument(String clientId, String url) async {
@@ -64,32 +66,81 @@ void main() {
     progress = [];
   });
 
-  test('confirmed replacement updates fields and cleans old document',
-      () async {
-    final result = await submit();
-    expect(result.submissionId, 'new-id');
-    expect(clients.expectedId, 'old-id');
-    expect(clients.fields,
-        {'fullName': 'Test Client', 'passportUrl': 'new-passport'});
-    expect(progress, [
-      'Preparing document 1/1...',
-      'Uploading document 1/1...',
-      'Saving information...'
-    ]);
-    expect(documents.deleted, ['old-passport']);
+  test('invalid phone is rejected before upload or repository write', () async {
+    var prepared = false;
+    await expectLater(
+      SubmitInformation(clients, documents)(
+        clientId: 'client',
+        fields: {'phone': '1234567890123456'},
+        expectedSubmissionId: 'old-id',
+        replacements: {
+          'passport': () async {
+            prepared = true;
+            return Uint8List(3);
+          },
+        },
+        isOpen: () => true,
+        onProgress: progress.add,
+      ),
+      throwsFormatException,
+    );
+    expect(prepared, false);
+    expect(clients.fields, isNull);
+    expect(progress, isEmpty);
   });
+  test('optional invalid referrer is rejected and legitimate international phone preserved', () async {
+    Future<InfoSubmissionResult> save(Map<String, dynamic> fields) =>
+        SubmitInformation(clients, documents)(
+          clientId: 'client',
+          fields: fields,
+          expectedSubmissionId: 'old-id',
+          replacements: {},
+          isOpen: () => true,
+          onProgress: progress.add,
+        );
+    await expectLater(
+      save({'phone': '+123456789', 'referrerPhone': 'abc'}),
+      throwsFormatException,
+    );
+    expect(clients.fields, isNull);
+    await save({'phone': '+123456789', 'referrerPhone': ''});
+    expect(clients.fields, {'phone': '+123456789', 'referrerPhone': ''});
+  });
+
+  test(
+    'confirmed replacement updates fields and cleans old document',
+    () async {
+      final result = await submit();
+      expect(result.submissionId, 'new-id');
+      expect(clients.expectedId, 'old-id');
+      expect(clients.fields, {
+        'fullName': 'Test Client',
+        'passportUrl': 'new-passport',
+      });
+      expect(progress, [
+        'Preparing document 1/1...',
+        'Uploading document 1/1...',
+        'Saving information...',
+      ]);
+      expect(documents.deleted, ['old-passport']);
+    },
+  );
 
   test('definite rejection deletes staged replacement only', () async {
     clients.error = InfoSubmissionConflictException();
     await expectLater(
-        submit(), throwsA(isA<InfoSubmissionConflictException>()));
+      submit(),
+      throwsA(isA<InfoSubmissionConflictException>()),
+    );
     expect(documents.deleted, ['new-passport']);
   });
 
   test('uncertain server commit preserves staged replacement', () async {
     clients.error = InfoSubmissionUnconfirmedException();
     await expectLater(
-        submit(), throwsA(isA<InfoSubmissionUnconfirmedException>()));
+      submit(),
+      throwsA(isA<InfoSubmissionUnconfirmedException>()),
+    );
     expect(documents.deleted, isEmpty);
   });
 }

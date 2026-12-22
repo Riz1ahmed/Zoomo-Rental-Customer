@@ -4,14 +4,17 @@ import '../entities/payment_record.dart';
 import '../entities/rental_message.dart';
 
 abstract interface class AuthRepository {
+  /// Match the exact username and password. Normalization belongs to auth use cases.
   Future<String?> login(String username, String password);
 }
 
 abstract interface class ClientRepository {
   Stream<ClientModel?> watchClient(String id);
   Future<InfoSubmissionResult> submitInfo(
-      String id, Map<String, dynamic> fields,
-      {required String? expectedSubmissionId});
+    String id,
+    Map<String, dynamic> fields, {
+    required String? expectedSubmissionId,
+  });
 }
 
 abstract interface class PaymentsRepository {
@@ -19,9 +22,12 @@ abstract interface class PaymentsRepository {
 }
 
 abstract interface class MessagesRepository {
+  /// All messages for the client, newest first; preview limit is presentation-only.
   Stream<List<RentalMessage>> watchNotifications(String clientId);
-  Future<NotificationPage> loadNotifications(String clientId,
-      {MessageCursor? after});
+  Future<NotificationPage> loadNotifications(
+    String clientId, {
+    MessageCursor? after,
+  });
   Future<RentalMessage?> getMessage(String clientId, String messageId);
 }
 

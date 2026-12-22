@@ -4,7 +4,7 @@ import '../repositories/customer_repository.dart';
 class MessageUseCases {
   final MessagesRepository repository;
   const MessageUseCases(this.repository);
-  Stream<List<RentalMessage>> watchRecent(String clientId) =>
+  Stream<List<RentalMessage>> watchAll(String clientId) =>
       repository.watchNotifications(clientId);
   Future<NotificationPage> load(String clientId, {MessageCursor? after}) =>
       repository.loadNotifications(clientId, after: after);
