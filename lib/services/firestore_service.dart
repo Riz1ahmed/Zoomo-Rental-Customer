@@ -33,9 +33,18 @@ class InfoSubmissionResult {
   });
 }
 
+class NotificationPage {
+  final List<Map<String, dynamic>> items;
+  final DocumentSnapshot<Map<String, dynamic>>? cursor;
+  final bool hasMore;
+  const NotificationPage(
+      {required this.items, this.cursor, this.hasMore = false});
+}
+
 class FirestoreService {
   final _db = FirebaseFirestore.instance;
-  CollectionReference<Map<String, dynamic>> get _clients => _db.collection('clients');
+  CollectionReference<Map<String, dynamic>> get _clients =>
+      _db.collection('clients');
 
   /// Returns the client's doc id if username/password match, else null.
   /// Admin creates every client doc beforehand, so a match here always
@@ -50,13 +59,20 @@ class FirestoreService {
     return query.docs.first.id;
   }
 
-  Stream<ClientModel> watchClient(String id) {
-    return _clients.doc(id).snapshots().map(ClientModel.fromDoc);
+  Stream<ClientModel?> watchClient(String id) {
+    return _clients
+        .doc(id)
+        .snapshots(includeMetadataChanges: true)
+        .where((doc) => doc.exists || !doc.metadata.isFromCache)
+        .map((doc) => doc.exists ? ClientModel.fromDoc(doc) : null);
   }
 
   Stream<List<PaymentRecord>> watchPayments(String clientId) {
-    return _db.collection('payments').where('clientId', isEqualTo: clientId)
-        .snapshots().map((snapshot) => snapshot.docs.map(PaymentRecord.fromDoc).toList()
+    return _db
+        .collection('payments')
+        .where('clientId', isEqualTo: clientId)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.map(PaymentRecord.fromDoc).toList()
           ..sort(PaymentRecord.newestFirst));
   }
 
@@ -74,10 +90,13 @@ class FirestoreService {
     final submissionId = _clients.doc().id;
     InfoSubmissionResult? submitted;
     final confirmation = Completer<InfoSubmissionResult>();
-    final subscription = ref.snapshots(includeMetadataChanges: true).listen((snapshot) {
-      if (!snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites &&
+    final subscription =
+        ref.snapshots(includeMetadataChanges: true).listen((snapshot) {
+      if (!snapshot.metadata.isFromCache &&
+          !snapshot.metadata.hasPendingWrites &&
           snapshot.data()?['infoSubmissionId'] == submissionId &&
-          submitted != null && !confirmation.isCompleted) {
+          submitted != null &&
+          !confirmation.isCompleted) {
         confirmation.complete(submitted!);
       }
     }, onError: (Object _) {
@@ -107,7 +126,9 @@ class FirestoreService {
       for (final field in _documentFields) {
         final oldUrl = data[field] as String? ?? '';
         final newUrl = fields[field] as String? ?? oldUrl;
-        if (newUrl.isEmpty) throw StateError('All three documents are required.');
+        if (newUrl.isEmpty) {
+          throw StateError('All three documents are required.');
+        }
         retainedUrls[field] = newUrl;
         if (oldUrl.isNotEmpty && oldUrl != newUrl) replacedUrls.add(oldUrl);
       }
@@ -121,7 +142,10 @@ class FirestoreService {
       final result = InfoSubmissionResult(
         submissionId: submissionId,
         documentUrls: retainedUrls,
-        replacedUrls: replacedUrls.where((url) => !retainedUrls.values.contains(url)).toSet().toList(),
+        replacedUrls: replacedUrls
+            .where((url) => !retainedUrls.values.contains(url))
+            .toSet()
+            .toList(),
       );
       submitted = result;
       return result;
@@ -132,15 +156,18 @@ class FirestoreService {
           .timeout(const Duration(seconds: 40));
     } catch (error) {
       final definiteRejection = error is InfoSubmissionClosedException ||
-          error is InfoSubmissionConflictException || error is StateError ||
+          error is InfoSubmissionConflictException ||
+          error is StateError ||
           (error is FirebaseException && error.code == 'permission-denied');
       if (submitted == null && definiteRejection) rethrow;
       // A disconnect may occur after the server commits the write. Verify
       // this specific submission before telling the client it did not save.
       try {
-        final snapshot = await ref.get(const GetOptions(source: Source.server))
+        final snapshot = await ref
+            .get(const GetOptions(source: Source.server))
             .timeout(const Duration(seconds: 8));
-        if (snapshot.data()?['infoSubmissionId'] == submissionId && submitted != null) {
+        if (snapshot.data()?['infoSubmissionId'] == submissionId &&
+            submitted != null) {
           return submitted!;
         }
       } catch (_) {
@@ -153,12 +180,61 @@ class FirestoreService {
   }
 
   Stream<List<Map<String, dynamic>>> watchNotifications(String clientId) {
-    return _clients
-        .doc(clientId)
-        .collection('notifications')
+    return _db
+        .collection('messages')
+        .where('clientId', isEqualTo: clientId)
         .orderBy('createdAt', descending: true)
+        .limit(7)
         .snapshots()
-        .map((snap) => snap.docs.map((d) => {...d.data(), 'id': d.id}).toList());
+        .map((snap) => snap.docs
+            .map((d) => {
+                  ...d.data(),
+                  'id': d.data()['legacyNotificationId'] ?? d.id,
+                  'messageId': d.id
+                })
+            .toList());
+  }
+
+  Future<NotificationPage> loadNotifications(
+    String clientId, {
+    DocumentSnapshot<Map<String, dynamic>>? after,
+  }) async {
+    Query<Map<String, dynamic>> query = _db
+        .collection('messages')
+        .where('clientId', isEqualTo: clientId)
+        .orderBy('createdAt', descending: true);
+    if (after != null) query = query.startAfterDocument(after);
+    final snapshot = await query
+        .limit(25)
+        .get(const GetOptions(source: Source.server))
+        .timeout(const Duration(seconds: 20));
+    return NotificationPage(
+      items: snapshot.docs
+          .map((doc) => {
+                ...doc.data(),
+                'id': doc.data()['legacyNotificationId'] ?? doc.id,
+                'messageId': doc.id
+              })
+          .toList(),
+      cursor: snapshot.docs.isEmpty ? after : snapshot.docs.last,
+      hasMore: snapshot.docs.length == 25,
+    );
+  }
+
+  Future<Map<String, dynamic>?> getMessage(
+      String clientId, String messageId) async {
+    final doc = await _db
+        .collection('messages')
+        .doc(messageId)
+        .get()
+        .timeout(const Duration(seconds: 15));
+    final data = doc.data();
+    if (data == null || data['clientId'] != clientId) return null;
+    return {
+      ...data,
+      'id': data['legacyNotificationId'] ?? doc.id,
+      'messageId': doc.id
+    };
   }
 
   /// Saves this device's push token on the client doc so Cloud Functions

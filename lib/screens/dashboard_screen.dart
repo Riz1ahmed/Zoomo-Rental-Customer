@@ -1,4 +1,5 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import '../services/push_service.dart';
+import '../widgets/recent_notifications.dart';
 import 'package:ebike_customer/helper.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -9,12 +10,21 @@ import '../theme.dart';
 import 'login_screen.dart';
 import 'payment_history_screen.dart';
 
-class DashboardScreen extends StatelessWidget {
+class DashboardScreen extends StatefulWidget {
   final ClientModel client;
   final FirestoreService? firestore;
   const DashboardScreen({super.key, required this.client, this.firestore});
 
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  ClientModel get client => widget.client;
+  late final _defaultService = FirestoreService();
+
   Future<void> _logout(BuildContext context) async {
+    await PushService.instance.logout();
     await Session.instance.logout(username: client.username);
     if (!context.mounted) return;
     Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));
@@ -22,7 +32,8 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final service = firestore ?? FirestoreService();
+    final service = widget.firestore ?? _defaultService;
+    final isInactive = client.status == ClientStatus.inactive;
     final isBlocked = client.status == ClientStatus.blocked;
     final paymentState = _paymentState(client.nextPaymentDate);
 
@@ -47,7 +58,10 @@ class DashboardScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (isBlocked)
+          if (isInactive)
+            const Card(child: Padding(padding: EdgeInsets.all(16), child: Text(
+              'Your rental account is currently inactive. Please contact the admin.')))
+          else if (isBlocked)
             Card(
               color: AppColors.danger.withValues(alpha: 0.12),
               child: const Padding(
@@ -81,7 +95,7 @@ class DashboardScreen extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 16),
-          Card(
+          if (!isInactive) Card(
             color: paymentState.color.withValues(alpha: 0.18),
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -125,7 +139,10 @@ class DashboardScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Card(
+          if (isInactive) TextButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaymentHistoryScreen(client: client, firestore: service))),
+            icon: const Icon(Icons.receipt_long_outlined), label: const Text('Payment History')),
+          if (!isInactive) Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -141,45 +158,7 @@ class DashboardScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
-          Text('Notifications', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          StreamBuilder<List<Map<String, dynamic>>>(
-            stream: service.watchNotifications(client.id),
-            builder: (context, snapshot) {
-              final notifs = snapshot.data ?? [];
-              if (notifs.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text('No notifications', style: TextStyle(color: AppColors.textSecondary)),
-                );
-              }
-              return Column(
-                children: notifs.map((n) {
-                  final time = _formatNotificationTime(n['createdAt']);
-                  return Card(
-                    child: ListTile(
-                      isThreeLine: time != null,
-                      leading: const Icon(Icons.notifications_none, color: AppColors.primary),
-                      title: Text(n['title'] ?? '', style: Theme.of(context).textTheme.titleMedium),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(n['message'] ?? '', style: Theme.of(context).textTheme.bodySmall),
-                          if (time != null) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              time,
-                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
-              );
-            },
-          ),
+          RecentNotifications(key: ValueKey(client.id), clientId: client.id, firestore: service),
         ],
       ),
     );
@@ -222,17 +201,6 @@ class DashboardScreen extends StatelessWidget {
       color: AppColors.primary,
       icon: Icons.event,
     );
-  }
-
-  String? _formatNotificationTime(dynamic createdAt) {
-    DateTime? dt;
-    if (createdAt is Timestamp) {
-      dt = createdAt.toDate();
-    } else if (createdAt is DateTime) {
-      dt = createdAt;
-    }
-    if (dt == null) return null;
-    return DateFormat('dd MMM yyyy, hh:mm a').format(dt);
   }
 
   Widget _row(String label, String value) {

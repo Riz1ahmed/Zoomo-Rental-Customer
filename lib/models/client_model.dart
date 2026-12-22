@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-enum ClientStatus { pendingInfo, pendingConfirmation, active, blocked }
+enum ClientStatus { pendingInfo, pendingConfirmation, active, blocked, inactive }
 
 ClientStatus statusFromString(String? value) {
   switch (value) {
@@ -8,6 +8,8 @@ ClientStatus statusFromString(String? value) {
       return ClientStatus.pendingConfirmation;
     case 'active':
       return ClientStatus.active;
+    case 'inactive':
+      return ClientStatus.inactive;
     case 'blocked':
       return ClientStatus.blocked;
     default:

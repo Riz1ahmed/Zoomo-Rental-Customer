@@ -26,7 +26,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Payment History')),
-      body: StreamBuilder<ClientModel>(
+      body: StreamBuilder<ClientModel?>(
         stream: _client,
         initialData: widget.client,
         builder: (context, clientSnapshot) {

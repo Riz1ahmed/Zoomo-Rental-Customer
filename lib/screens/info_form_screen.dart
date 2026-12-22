@@ -1,3 +1,4 @@
+import '../services/push_service.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
@@ -267,6 +268,7 @@ class _InfoFormScreenState extends State<InfoFormScreen> {
   }
 
   Future<void> _logout(BuildContext context) async {
+    await PushService.instance.logout();
     await Session.instance.logout(username: widget.client.username);
     if (!context.mounted) return;
     Navigator.of(context).pushReplacement(

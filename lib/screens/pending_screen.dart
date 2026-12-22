@@ -1,3 +1,4 @@
+import '../services/push_service.dart';
 import 'package:flutter/material.dart';
 import '../services/session.dart';
 import '../theme.dart';
@@ -31,7 +32,8 @@ class PendingScreen extends StatelessWidget {
               const SizedBox(height: 24),
               TextButton(
                 onPressed: () async {
-                  await Session.instance.logout();
+                  await PushService.instance.logout();
+    await Session.instance.logout();
                   if (!context.mounted) return;
                   Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));
                 },
