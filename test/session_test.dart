@@ -1,36 +1,42 @@
-import 'package:ebike_customer/services/session.dart';
+import 'package:ebike_customer/core/di/dependencies.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ebike_customer/domain/repositories/session_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late SessionRepository session;
   setUp(() async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    session = container.read(sessionRepositoryProvider);
     SharedPreferences.setMockInitialValues({});
-    await Session.instance.init();
+    await session.init();
   });
 
   test('Logout keeps only remembered username and restart stays logged out',
       () async {
-    await Session.instance.login("random-document-id", username: "alice");
-    await Session.instance.logout();
-    await Session.instance.init();
-    expect(Session.instance.isLoggedIn, false);
-    expect(Session.instance.lastUsername, 'alice');
+    await session.login("random-document-id", username: "alice");
+    await session.logout();
+    await session.init();
+    expect(session.isLoggedIn, false);
+    expect(session.lastUsername, 'alice');
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getKeys(), {'last_login_username'});
-    await Session.instance.login("another-id", username: "bob");
-    await Session.instance.logout();
-    expect(Session.instance.lastUsername, 'bob');
+    await session.login("another-id", username: "bob");
+    await session.logout();
+    expect(session.lastUsername, 'bob');
   });
   test(
       'Existing customer session remembers actual username, not random document ID',
       () async {
     SharedPreferences.setMockInitialValues(
         {'session_client_id': 'random-old-id'});
-    await Session.instance.init();
-    await Session.instance.logout(username: 'legacy-customer');
-    await Session.instance.init();
-    expect(Session.instance.lastUsername, 'legacy-customer');
-    expect(Session.instance.isLoggedIn, false);
+    await session.init();
+    await session.logout(username: 'legacy-customer');
+    await session.init();
+    expect(session.lastUsername, 'legacy-customer');
+    expect(session.isLoggedIn, false);
   });
 }

@@ -1,34 +1,32 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ebike_customer/core/di/dependencies.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:ebike_customer/services/message_read_store.dart';
-// ignore_for_file: subtype_of_sealed_class
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:ebike_customer/services/firestore_service.dart';
-import 'package:ebike_customer/widgets/notification_tile.dart';
-import 'package:ebike_customer/widgets/recent_notifications.dart';
-import 'package:ebike_customer/screens/notification_history_screen.dart';
-import 'package:ebike_customer/theme.dart';
+import 'package:ebike_customer/presentation/messages/message_read_store.dart';
+import 'package:ebike_customer/domain/entities/rental_message.dart';
+import 'package:ebike_customer/domain/repositories/customer_repository.dart';
+import 'package:ebike_customer/presentation/messages/notification_tile.dart';
+import 'package:ebike_customer/presentation/messages/recent_notifications.dart';
+import 'package:ebike_customer/presentation/messages/notification_history_screen.dart';
+import 'package:ebike_customer/presentation/common/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Map<String, dynamic> item(int id) => {
-      'id': '$id',
-      'title': 'Message $id',
-      'message': 'Details $id',
-      'createdAt': Timestamp.fromDate(DateTime(2026, 12, 21, 17, 5))
-    };
+RentalMessage item(int id) => RentalMessage(
+      id: '$id',
+      title: 'Message $id',
+      message: 'Details $id',
+      createdAt: DateTime(2026, 12, 21, 17, 5),
+    );
 
-class _Cursor implements DocumentSnapshot<Map<String, dynamic>> {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+class _Cursor implements MessageCursor {}
 
-class _Service implements FirestoreService {
+class _Service implements CustomerRepository {
   final cursor = _Cursor();
-  final calls = <DocumentSnapshot<Map<String, dynamic>>?>[];
+  final calls = <MessageCursor?>[];
   int subscriptions = 0;
   bool fail = false;
   @override
-  Stream<List<Map<String, dynamic>>> watchNotifications(String clientId) {
+  Stream<List<RentalMessage>> watchNotifications(String clientId) {
     subscriptions++;
     return Stream.value(List.generate(8, item));
   }
@@ -36,7 +34,7 @@ class _Service implements FirestoreService {
   @override
   Future<NotificationPage> loadNotifications(
     String clientId, {
-    DocumentSnapshot<Map<String, dynamic>>? after,
+    MessageCursor? after,
   }) async {
     expect(clientId, 'alice');
     calls.add(after);
@@ -54,6 +52,12 @@ class _Service implements FirestoreService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+Widget testScope(Widget child, {CustomerRepository? repository}) =>
+    ProviderScope(overrides: [
+      if (repository != null)
+        customerRepositoryProvider.overrideWithValue(repository),
+    ], child: child);
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets('Compact customer card opens full long message without recipient',
@@ -62,17 +66,22 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final reads = MessageReadStore();
+    MessageReadStore reads() =>
+        ProviderScope.containerOf(tester.element(find.byType(NotificationTile)))
+            .read(messageReadStoreProvider.notifier);
     final message = List.filled(80, 'A long notification message.').join(' ');
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(testScope(MaterialApp(
         theme: buildAppTheme(),
         home: Scaffold(
             body: NotificationTile(
                 clientId: 'tile-client',
-                readStore: reads,
-                notification: {...item(0), 'message': message}))));
+                notification: RentalMessage(
+                    id: '0',
+                    title: 'Message 0',
+                    message: message,
+                    createdAt: item(0).createdAt))))));
     await tester.pumpAndSettle();
-    expect(reads.isRead('tile-client', '0'), false);
+    expect(reads().isRead('tile-client', '0'), false);
     expect(find.byTooltip('Unread'), findsOneWidget);
     final preview = tester.widget<Text>(find.text(message));
     expect(preview.maxLines, 1);
@@ -89,7 +98,7 @@ void main() {
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
-    expect(reads.isRead('tile-client', '0'), true);
+    expect(reads().isRead('tile-client', '0'), true);
     expect(find.byTooltip('Read'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -98,11 +107,12 @@ void main() {
       'Home shows at most seven, retains listener and opens paginated history',
       (tester) async {
     final service = _Service();
-    Widget home() => MaterialApp(
-        home: Scaffold(
-            body: SingleChildScrollView(
-                child: RecentNotifications(
-                    clientId: 'alice', firestore: service))));
+    Widget home() => testScope(
+        const MaterialApp(
+            home: Scaffold(
+                body: SingleChildScrollView(
+                    child: RecentNotifications(clientId: 'alice')))),
+        repository: service);
     await tester.pumpWidget(home());
     await tester.pumpAndSettle();
     expect(find.byType(NotificationTile), findsNWidgets(7));
@@ -117,7 +127,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
-    expect(MessageReadStore.instance.isRead('alice', '0'), true);
+    expect(
+        ProviderScope.containerOf(
+                tester.element(find.byType(NotificationHistoryScreen)))
+            .read(messageReadStoreProvider.notifier)
+            .isRead('alice', '0'),
+        true);
     expect(find.text('Message 2'), findsNothing);
     await tester.tap(find.text('Load more'));
     await tester.pumpAndSettle();
@@ -133,9 +148,9 @@ void main() {
   testWidgets('History error offers a retry and clears loading',
       (tester) async {
     final service = _Service()..fail = true;
-    await tester.pumpWidget(MaterialApp(
-        home:
-            NotificationHistoryScreen(clientId: 'alice', firestore: service)));
+    await tester.pumpWidget(testScope(
+        const MaterialApp(home: NotificationHistoryScreen(clientId: 'alice')),
+        repository: service));
     await tester.pumpAndSettle();
     expect(find.text('Retry'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);

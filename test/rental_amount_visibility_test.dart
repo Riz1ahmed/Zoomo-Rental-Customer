@@ -1,21 +1,23 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ebike_customer/core/di/dependencies.dart';
+import 'package:ebike_customer/domain/entities/rental_message.dart';
 import 'dart:async';
-import 'package:ebike_customer/models/client_model.dart';
-import 'package:ebike_customer/screens/dashboard_screen.dart';
-import 'package:ebike_customer/services/firestore_service.dart';
+import 'package:ebike_customer/domain/entities/client_model.dart';
+import 'package:ebike_customer/presentation/dashboard/dashboard_screen.dart';
+import 'package:ebike_customer/domain/repositories/customer_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _DashboardFirestore implements FirestoreService {
-  List<Map<String, dynamic>> _notifications = [];
-  final updates = StreamController<List<Map<String, dynamic>>>.broadcast();
-  set notifications(List<Map<String, dynamic>> value) {
+class _DashboardFirestore implements CustomerRepository {
+  List<RentalMessage> _notifications = [];
+  final updates = StreamController<List<RentalMessage>>.broadcast();
+  set notifications(List<RentalMessage> value) {
     _notifications = value;
     updates.add(value);
   }
 
   @override
-  Stream<List<Map<String, dynamic>>> watchNotifications(
-      String clientId) async* {
+  Stream<List<RentalMessage>> watchNotifications(String clientId) async* {
     yield _notifications;
     yield* updates.stream;
   }
@@ -24,14 +26,31 @@ class _DashboardFirestore implements FirestoreService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+Widget testScope(Widget child, {CustomerRepository? repository}) =>
+    ProviderScope(overrides: [
+      if (repository != null)
+        customerRepositoryProvider.overrideWithValue(repository),
+    ], child: child);
+
 void main() {
-  testWidgets('Inactive dashboard keeps history but hides rental and due details', (tester) async {
+  testWidgets(
+      'Inactive dashboard keeps history but hides rental and due details',
+      (tester) async {
     final service = _DashboardFirestore();
     addTearDown(service.updates.close);
-    await tester.pumpWidget(MaterialApp(home: DashboardScreen(
-      client: ClientModel(id: 'example', username: 'example', status: ClientStatus.inactive,
-        bikeNumber: 'OLD', rentalAmount: '150', showRentalAmount: true, nextPaymentDate: DateTime(2020)),
-      firestore: service)));
+    await tester.pumpWidget(testScope(
+        MaterialApp(
+            home: DashboardScreen(
+          client: ClientModel(
+              id: 'example',
+              username: 'example',
+              status: ClientStatus.inactive,
+              bikeNumber: 'OLD',
+              rentalAmount: '150',
+              showRentalAmount: true,
+              nextPaymentDate: DateTime(2020)),
+        )),
+        repository: service));
     await tester.pumpAndSettle();
     expect(find.textContaining('currently inactive'), findsOneWidget);
     expect(find.text('Payment History'), findsOneWidget);
@@ -56,8 +75,12 @@ void main() {
         );
 
     Future<void> showDashboard(ClientModel value) async {
-      await tester.pumpWidget(MaterialApp(
-          home: DashboardScreen(client: value, firestore: service)));
+      await tester.pumpWidget(testScope(
+          MaterialApp(
+              home: DashboardScreen(
+            client: value,
+          )),
+          repository: service));
       await tester.pumpAndSettle();
     }
 
@@ -86,26 +109,28 @@ void main() {
           nextPaymentDate: date,
         );
 
-    await tester.pumpWidget(MaterialApp(
-        home: DashboardScreen(
-      client: client(DateTime(2027, 1, 31)),
-      firestore: service,
-    )));
+    await tester.pumpWidget(testScope(
+        MaterialApp(
+            home: DashboardScreen(
+          client: client(DateTime(2027, 1, 31)),
+        )),
+        repository: service));
     await tester.pumpAndSettle();
     expect(find.text('31 Jan 2027'), findsOneWidget);
 
     service.notifications = [
-      {
-        'title': 'Payment Confirmed',
-        'message':
-            'Your rental payment for January 2027 has been confirmed as paid.'
-      },
+      const RentalMessage(
+          id: '',
+          title: 'Payment Confirmed',
+          message:
+              'Your rental payment for January 2027 has been confirmed as paid.'),
     ];
-    await tester.pumpWidget(MaterialApp(
-        home: DashboardScreen(
-      client: client(DateTime(2027, 2, 28)),
-      firestore: service,
-    )));
+    await tester.pumpWidget(testScope(
+        MaterialApp(
+            home: DashboardScreen(
+          client: client(DateTime(2027, 2, 28)),
+        )),
+        repository: service));
     await tester.pumpAndSettle();
     expect(find.text('31 Jan 2027'), findsNothing);
     expect(find.text('28 Feb 2027'), findsOneWidget);

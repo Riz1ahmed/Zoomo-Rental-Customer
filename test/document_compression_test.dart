@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:ebike_customer/screens/image_util.dart';
+import 'package:ebike_customer/core/utils/image_util.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 

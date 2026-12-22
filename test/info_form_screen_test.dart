@@ -1,9 +1,12 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ebike_customer/core/di/dependencies.dart';
+import 'package:ebike_customer/domain/entities/info_submission.dart';
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ebike_customer/models/client_model.dart';
-import 'package:ebike_customer/screens/info_form_screen.dart';
-import 'package:ebike_customer/services/firestore_service.dart';
+import 'package:ebike_customer/domain/entities/client_model.dart';
+import 'package:ebike_customer/presentation/onboarding/info_form_screen.dart';
+import 'package:ebike_customer/domain/repositories/customer_repository.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,12 +26,14 @@ ClientModel _client({ClientStatus status = ClientStatus.pendingConfirmation}) {
   );
 }
 
-class _FakeFirestoreService implements FirestoreService {
+class _FakeFirestoreService implements CustomerRepository {
   final result = Completer<InfoSubmissionResult>();
 
   @override
-  Future<InfoSubmissionResult> submitInfo(String id, Map<String, dynamic> fields,
-      {required String? expectedSubmissionId}) => result.future;
+  Future<InfoSubmissionResult> submitInfo(
+          String id, Map<String, dynamic> fields,
+          {required String? expectedSubmissionId}) =>
+      result.future;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -63,24 +68,34 @@ class _FakeFilePicker extends FilePickerPlatform {
     WindowsOptions windowsOptions = const WindowsOptions(),
     LinuxOptions linuxOptions = const LinuxOptions(),
     WebOptions webOptions = const WebOptions(),
-  }) async => _PickedFile(file);
+  }) async =>
+      _PickedFile(file);
 }
 
 Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
   await tester.scrollUntilVisible(
     finder,
     300,
-    scrollable: find.descendant(
-      of: find.byType(ListView),
-      matching: find.byType(Scrollable),
-    ).first,
+    scrollable: find
+        .descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        )
+        .first,
   );
 }
+
+Widget testScope(Widget child, {CustomerRepository? repository}) =>
+    ProviderScope(overrides: [
+      if (repository != null)
+        customerRepositoryProvider.overrideWithValue(repository),
+    ], child: child);
 
 void main() {
   testWidgets('Submitted information remains editable with saved documents',
       (tester) async {
-    await tester.pumpWidget(MaterialApp(home: InfoFormScreen(client: _client())));
+    await tester.pumpWidget(
+        testScope(MaterialApp(home: InfoFormScreen(client: _client()))));
     expect(find.text('Test Client'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).first, 'Corrected Name');
     expect(find.text('Corrected Name'), findsOneWidget);
@@ -89,16 +104,24 @@ void main() {
     expect(find.text('Update'), findsOneWidget);
     expect(find.text('Uploaded · Tap to replace'), findsWidgets);
     expect(find.text('Submit'), findsNothing);
-    expect(tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Update')).onPressed,
+    expect(
+        tester
+            .widget<ElevatedButton>(
+                find.widgetWithText(ElevatedButton, 'Update'))
+            .onPressed,
         isNotNull);
   });
 
-  testWidgets('A confirmed save stops loading without waiting for the client stream', (tester) async {
+  testWidgets(
+      'A confirmed save stops loading without waiting for the client stream',
+      (tester) async {
     final service = _FakeFirestoreService();
-    await tester.pumpWidget(MaterialApp(home: InfoFormScreen(
-      client: _client(status: ClientStatus.pendingInfo),
-      firestore: service,
-    )));
+    await tester.pumpWidget(testScope(
+        MaterialApp(
+            home: InfoFormScreen(
+          client: _client(status: ClientStatus.pendingInfo),
+        )),
+        repository: service));
     await _scrollTo(tester, find.text('Submit'));
     await tester.tap(find.text('Submit'));
     await tester.pump();
@@ -106,8 +129,11 @@ void main() {
 
     service.result.complete(const InfoSubmissionResult(
       submissionId: 'submitted',
-      documentUrls: {'passportUrl': 'new-passport.jpg',
-        'recepisseUrl': 'recepisse.jpg', 'domicileUrl': 'domicile.jpg'},
+      documentUrls: {
+        'passportUrl': 'new-passport.jpg',
+        'recepisseUrl': 'recepisse.jpg',
+        'domicileUrl': 'domicile.jpg'
+      },
       replacedUrls: [],
     ));
     await tester.pumpAndSettle();
@@ -115,23 +141,35 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
-  testWidgets('An unconfirmed save clears loading and allows retry', (tester) async {
+  testWidgets('An unconfirmed save clears loading and allows retry',
+      (tester) async {
     final service = _FakeFirestoreService();
-    await tester.pumpWidget(MaterialApp(home: InfoFormScreen(
-      client: _client(), firestore: service,
-    )));
+    await tester.pumpWidget(testScope(
+        MaterialApp(
+            home: InfoFormScreen(
+          client: _client(),
+        )),
+        repository: service));
     await _scrollTo(tester, find.text('Update'));
     await tester.tap(find.text('Update'));
     await tester.pump();
     service.result.completeError(InfoSubmissionUnconfirmedException());
     await tester.pumpAndSettle();
     expect(find.text('Update'), findsOneWidget);
-    expect(find.textContaining('Check your internet connection'), findsOneWidget);
-    expect(tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Update')).onPressed, isNotNull);
+    expect(
+        find.textContaining('Check your internet connection'), findsOneWidget);
+    expect(
+        tester
+            .widget<ElevatedButton>(
+                find.widgetWithText(ElevatedButton, 'Update'))
+            .onPressed,
+        isNotNull);
   });
 
-  testWidgets('Preview opens the selected local image and supports zoom', (tester) async {
-    final directory = Directory.systemTemp.createTempSync('document_preview_test');
+  testWidgets('Preview opens the selected local image and supports zoom',
+      (tester) async {
+    final directory =
+        Directory.systemTemp.createTempSync('document_preview_test');
     final file = File('${directory.path}/selected.png');
     file.writeAsBytesSync(img.encodePng(img.Image(width: 20, height: 20)));
     final previous = FilePickerPlatform.instance;
@@ -141,7 +179,8 @@ void main() {
       directory.deleteSync(recursive: true);
     });
 
-    await tester.pumpWidget(MaterialApp(home: InfoFormScreen(client: _client())));
+    await tester.pumpWidget(
+        testScope(MaterialApp(home: InfoFormScreen(client: _client()))));
     await _scrollTo(tester, find.text('Passport Copy'));
     await tester.tap(find.text('Passport Copy'));
     await tester.pumpAndSettle();

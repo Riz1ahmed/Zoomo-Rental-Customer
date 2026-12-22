@@ -1,5 +1,6 @@
-import 'package:ebike_customer/services/message_read_store.dart';
+import 'package:ebike_customer/presentation/messages/message_read_store.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -9,12 +10,16 @@ void main() {
   test(
       'Loading does not mark read; opening persists across restart per account',
       () async {
-    final store = MessageReadStore();
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final store = container.read(messageReadStoreProvider.notifier);
     await store.load('alice');
     expect(store.isRead('alice', 'message-1'), false);
     expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
     await store.markRead('alice', 'message-1');
-    final restarted = MessageReadStore();
+    final restartContainer = ProviderContainer();
+    addTearDown(restartContainer.dispose);
+    final restarted = restartContainer.read(messageReadStoreProvider.notifier);
     await restarted.load('alice');
     await restarted.load('bob');
     expect(restarted.isRead('alice', 'message-1'), true);
@@ -25,13 +30,17 @@ void main() {
   test(
       'Concurrent opens retain all IDs and repeated opens do not duplicate them',
       () async {
-    final store = MessageReadStore();
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final store = container.read(messageReadStoreProvider.notifier);
     await Future.wait([
       store.markRead('alice', 'a'),
       store.markRead('alice', 'b'),
       store.markRead('alice', 'a')
     ]);
-    final restarted = MessageReadStore();
+    final restartContainer = ProviderContainer();
+    addTearDown(restartContainer.dispose);
+    final restarted = restartContainer.read(messageReadStoreProvider.notifier);
     await restarted.load('alice');
     expect(restarted.isRead('alice', 'a'), true);
     expect(restarted.isRead('alice', 'b'), true);

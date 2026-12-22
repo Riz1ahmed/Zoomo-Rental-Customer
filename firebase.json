@@ -9,7 +9,7 @@
         }
       },
       "dart": {
-        "lib/firebase_options.dart": {
+        "lib/data/datasources/remote/firebase_options.dart": {
           "projectId": "zoomo-bike-rental",
           "configurations": {
             "android": "1:996921107284:android:e0953a30c2c6331e971ec1"

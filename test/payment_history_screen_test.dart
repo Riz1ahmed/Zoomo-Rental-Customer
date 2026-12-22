@@ -1,13 +1,15 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ebike_customer/core/di/dependencies.dart';
 import 'dart:async';
 
-import 'package:ebike_customer/models/client_model.dart';
-import 'package:ebike_customer/models/payment_record.dart';
-import 'package:ebike_customer/screens/payment_history_screen.dart';
-import 'package:ebike_customer/services/firestore_service.dart';
+import 'package:ebike_customer/domain/entities/client_model.dart';
+import 'package:ebike_customer/domain/entities/payment_record.dart';
+import 'package:ebike_customer/presentation/payments/payment_history_screen.dart';
+import 'package:ebike_customer/domain/repositories/customer_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _HistoryFirestore implements FirestoreService {
+class _HistoryFirestore implements CustomerRepository {
   final clientUpdates = StreamController<ClientModel>();
   String? requestedClientId;
 
@@ -37,6 +39,12 @@ class _HistoryFirestore implements FirestoreService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+Widget testScope(Widget child, {CustomerRepository? repository}) =>
+    ProviderScope(overrides: [
+      if (repository != null)
+        customerRepositoryProvider.overrideWithValue(repository),
+    ], child: child);
+
 void main() {
   testWidgets(
       'Customer sees only own monthly history and visibility-controlled amounts',
@@ -45,8 +53,9 @@ void main() {
     addTearDown(service.clientUpdates.close);
     ClientModel client(bool showAmount) => ClientModel(
         id: 'alice', username: 'alice', showRentalAmount: showAmount);
-    await tester.pumpWidget(MaterialApp(
-        home: PaymentHistoryScreen(client: client(false), firestore: service)));
+    await tester.pumpWidget(testScope(
+        MaterialApp(home: PaymentHistoryScreen(client: client(false))),
+        repository: service));
     await tester.pumpAndSettle();
     expect(service.requestedClientId, 'alice');
     expect(find.text('January 2027'), findsOneWidget);
