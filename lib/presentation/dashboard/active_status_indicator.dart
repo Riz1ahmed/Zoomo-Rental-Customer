@@ -14,7 +14,7 @@ class _ActiveStatusIndicatorState extends State<ActiveStatusIndicator>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1800),
+    duration: const Duration(milliseconds: 1500),
   );
   late final AppLifecycleListener _lifecycle;
   bool _routeVisible = false;
@@ -77,16 +77,23 @@ class _ActiveStatusPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
+    const coreRadius = 6.0;
+    const ringWidth = 2.2;
     if (motionEnabled) {
       final progress = Curves.easeOut.transform(pulse.value);
+      final maxRadius = (size.shortestSide - ringWidth) / 2;
       canvas.drawCircle(
         center,
-        4.5 + (size.shortestSide / 2 - 4.5) * progress,
+        coreRadius + (maxRadius - coreRadius) * progress,
         Paint()
-          ..color = RentalDesign.green.withValues(alpha: 0.30 * (1 - progress)),
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = ringWidth
+          ..color = RentalDesign.green.withValues(
+            alpha: 0.85 * (1 - pulse.value),
+          ),
       );
     }
-    canvas.drawCircle(center, 4.5, Paint()..color = RentalDesign.green);
+    canvas.drawCircle(center, coreRadius, Paint()..color = RentalDesign.green);
   }
 
   @override
