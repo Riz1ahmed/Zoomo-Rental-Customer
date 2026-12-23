@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'presentation/auth/session_notifier.dart';
 import 'core/di/dependencies.dart';
 import 'data/datasources/remote/firebase_bootstrap.dart';
@@ -16,8 +17,9 @@ Future<void> main() async {
   try {
     await container.read(pushServiceProvider).initialize();
   } catch (_) {}
-  runApp(UncontrolledProviderScope(
-      container: container, child: const CustomerApp()));
+  runApp(
+    UncontrolledProviderScope(container: container, child: const CustomerApp()),
+  );
 }
 
 class CustomerApp extends ConsumerWidget {
@@ -27,7 +29,7 @@ class CustomerApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
       navigatorKey: PushService.navigatorKey,
-      title: 'E-Bike Customer',
+      title: 'Cycle Rider',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       home: ref.read(sessionProvider).isLoggedIn

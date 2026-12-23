@@ -6,6 +6,7 @@ import '../auth/session_actions.dart';
 import '../auth/confirm_logout.dart';
 import '../common/rental_design.dart';
 import '../common/widgets/rental_header.dart';
+import '../common/widgets/rental_brand_mark.dart';
 import '../common/widgets/rental_primary_button.dart';
 import '../common/widgets/rental_surface.dart';
 import '../common/widgets/rental_status_chip.dart';
@@ -13,6 +14,7 @@ import '../messages/recent_notifications.dart';
 import '../payments/payment_history_screen.dart';
 import 'dashboard_state.dart';
 import 'active_status_indicator.dart';
+import 'blocked_warning_banner.dart';
 
 class DashboardScreen extends ConsumerWidget {
   final ClientModel client;
@@ -34,6 +36,7 @@ class DashboardScreen extends ConsumerWidget {
       appBar: RentalHeader(
         title: view.greeting,
         subtitle: view.usernameSuffix,
+        leading: const RentalBrandMark(size: 48),
         action: RentalIconAction(
           icon: Icons.logout,
           tooltip: 'Logout',
@@ -45,31 +48,7 @@ class DashboardScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
           children: [
-            RentalSurface(
-              color: view.statusBackground,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                children: [
-                  if (view.showActiveIndicator) ...[
-                    const ActiveStatusIndicator(),
-                    const SizedBox(width: 8),
-                  ] else if (view.statusIcon != null) ...[
-                    Icon(view.statusIcon, color: view.statusColor, size: 23),
-                    const SizedBox(width: 8),
-                  ],
-                  Expanded(
-                    child: Text(
-                      view.statusLabel,
-                      style: TextStyle(
-                        color: view.statusColor ?? RentalDesign.ink,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _AccountStatusBanner(view: view),
             const SizedBox(height: 10),
             if (view.showRentalDetails) ...[
               RentalSurface(
@@ -185,6 +164,43 @@ class DashboardScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+class _AccountStatusBanner extends StatelessWidget {
+  final DashboardState view;
+  const _AccountStatusBanner({required this.view});
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Row(
+      children: [
+        if (view.showActiveIndicator) ...[
+          const ActiveStatusIndicator(),
+          const SizedBox(width: 8),
+        ] else if (view.statusIcon != null) ...[
+          Icon(view.statusIcon, color: view.statusColor, size: 23),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Text(
+            view.statusLabel,
+            style: TextStyle(
+              color: view.statusColor ?? RentalDesign.ink,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            ),
+          ),
+        ),
+      ],
+    );
+    return view.showBlockedWarning
+        ? BlockedWarningBanner(child: content)
+        : RentalSurface(
+            color: view.statusBackground,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: content,
+          );
   }
 }
 

@@ -34,6 +34,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/image/rental_launcher_logo.png
 
 
 ############################ - Update app icon - ################################

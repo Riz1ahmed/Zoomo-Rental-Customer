@@ -16,6 +16,8 @@ abstract final class RentalDesign {
   static const warning = Color(0xFF996410);
   static const warningTint = Color(0xFFFFF4D9);
   static const dangerTint = Color(0xFFFCE8E6);
+  // Keep danger text above 4.5:1 contrast at the strongest pulse.
+  static const dangerPulseTint = Color(0xFFFBD3D0);
   static const unreadTint = Color(0xFFFCFDE9);
   static const unreadBorder = Color(0xFFE0E9A6);
 

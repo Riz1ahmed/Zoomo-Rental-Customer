@@ -102,7 +102,7 @@ class FirestoreService {
       (transaction) async {
         final snapshot = await transaction.get(ref);
         final data = snapshot.data();
-        if (data == null) throw StateError('Client account no longer exists.');
+        if (data == null) throw StateError('Your account no longer exists.');
         // If the server already committed this exact attempt, a retry is
         // successful even if the original acknowledgement was lost.
         if (data['infoSubmissionId'] == submissionId && submitted != null) {

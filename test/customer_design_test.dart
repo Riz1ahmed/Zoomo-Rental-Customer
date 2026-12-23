@@ -1,3 +1,5 @@
+import 'package:ebike_customer/presentation/common/widgets/rental_brand_mark.dart';
+import 'package:ebike_customer/presentation/dashboard/blocked_warning_banner.dart';
 import 'package:ebike_customer/presentation/dashboard/active_status_indicator.dart';
 import 'package:ebike_customer/core/di/dependencies.dart';
 import 'package:ebike_customer/domain/entities/client_model.dart';
@@ -116,6 +118,36 @@ void main() {
     );
     addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
   });
+  testWidgets(
+    'Rider Home logo aligns beside greeting and username at narrow width',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final client = ClientModel(
+        id: 'sample',
+        username: 'alex01',
+        fullName: 'Alex Rider',
+        status: ClientStatus.active,
+      );
+      await tester.pumpWidget(
+        customerDesignFixture(DashboardScreen(client: client)),
+      );
+      await tester.pumpAndSettle();
+      final mark = find.byType(RentalBrandMark);
+      expect(mark, findsOneWidget);
+      final logo = tester.getRect(mark);
+      final greeting = tester.getRect(find.text('Hi, Alex Rider'));
+      final username = tester.getRect(find.text('@alex01'));
+      final logout = tester.getRect(find.byTooltip('Logout'));
+      expect(logo.size, const Size(48, 48));
+      expect(logo.right, lessThan(greeting.left));
+      expect(greeting.right, lessThanOrEqualTo(logout.left));
+      expect(logo.center.dy, closeTo((greeting.top + username.bottom) / 2, 1));
+      expect(logout.right, lessThanOrEqualTo(320));
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('active dashboard shows the dot; nonactive displays remain', (
     tester,
   ) async {
@@ -139,6 +171,10 @@ void main() {
       );
       expect(
         find.byIcon(Icons.block),
+        status == ClientStatus.blocked ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.byType(BlockedWarningBanner),
         status == ClientStatus.blocked ? findsOneWidget : findsNothing,
       );
       expect(find.byIcon(Icons.check_circle), findsNothing);

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../common/rental_design.dart';
+import '../common/widgets/rental_brand_mark.dart';
 
 class LoginHero extends StatelessWidget {
   const LoginHero({super.key});
@@ -20,59 +22,61 @@ class LoginHero extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: RentalDesign.lime,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: const Icon(Icons.pedal_bike,
-                            size: 32, color: RentalDesign.ink),
-                      ),
-                      const SizedBox(width: 12),
-                      const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(
+                      height: 48,
+                      child: Row(
                         children: [
-                          Text('ZOOMO',
+                          RentalBrandMark(size: 32),
+                          SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              'Cycle Rider',
                               style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w800)),
-                          Text('RENTAL',
-                              style: TextStyle(
-                                  color: RentalDesign.lime,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700)),
+                                color: Colors.white,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ],
                       ),
-                    ]),
+                    ),
                     const SizedBox(height: 26),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 18, vertical: 6),
+                        horizontal: 18,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFF30332D),
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: const Text('CUSTOMER',
-                          style: TextStyle(
-                              color: RentalDesign.lime,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700)),
+                      child: const Text(
+                        'RIDER',
+                        style: TextStyle(
+                          color: RentalDesign.lime,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 8),
-                    const Text('Welcome back',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 31,
-                            fontWeight: FontWeight.w800,
-                            height: 1.12)),
+                    const Text(
+                      'Welcome back',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 31,
+                        fontWeight: FontWeight.w800,
+                        height: 1.12,
+                      ),
+                    ),
                     const SizedBox(height: 4),
-                    const Text('Your ride. Your rental.',
-                        style:
-                            TextStyle(color: Color(0xFFC7CBC2), fontSize: 15)),
+                    const Text(
+                      'Your ride. Your rental.',
+                      style: TextStyle(color: Color(0xFFC7CBC2), fontSize: 15),
+                    ),
                   ],
                 ),
               ),
@@ -97,10 +101,22 @@ class _RoadLines extends CustomPainter {
       final y = size.height * .83 + offset;
       final path = Path()
         ..moveTo(size.width * .07, y)
-        ..cubicTo(size.width * .24, y - 43, size.width * .34, y + 10,
-            size.width * .52, y - 38)
-        ..cubicTo(size.width * .71, y - 98, size.width * .81, y - 82,
-            size.width * .93, y - 32);
+        ..cubicTo(
+          size.width * .24,
+          y - 43,
+          size.width * .34,
+          y + 10,
+          size.width * .52,
+          y - 38,
+        )
+        ..cubicTo(
+          size.width * .71,
+          y - 98,
+          size.width * .81,
+          y - 82,
+          size.width * .93,
+          y - 32,
+        );
       canvas.drawPath(path, paint);
     }
   }

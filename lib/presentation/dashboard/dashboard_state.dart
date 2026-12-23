@@ -70,6 +70,7 @@ class DashboardState {
     );
   }
   bool get showActiveIndicator => client.status == ClientStatus.active;
+  bool get showBlockedWarning => client.status == ClientStatus.blocked;
   String? get bikeNumber =>
       client.bikeNumber.isEmpty ? null : client.bikeNumber;
   String? get monthlyRent =>
