@@ -31,6 +31,7 @@ class RentalHeader extends StatelessWidget implements PreferredSizeWidget {
   final String title;
   final String? subtitle;
   final bool showBack;
+  final bool italicSubtitle;
   final Widget? action;
   final Widget? leading;
   const RentalHeader({
@@ -38,6 +39,7 @@ class RentalHeader extends StatelessWidget implements PreferredSizeWidget {
     required this.title,
     this.subtitle,
     this.showBack = false,
+    this.italicSubtitle = false,
     this.leading,
     this.action,
   }) : assert(!showBack || leading == null);
@@ -90,9 +92,13 @@ class RentalHeader extends StatelessWidget implements PreferredSizeWidget {
                       subtitle!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         color: RentalDesign.muted,
+                        fontStyle: italicSubtitle
+                            ? FontStyle.italic
+                            : FontStyle.normal,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                 ],

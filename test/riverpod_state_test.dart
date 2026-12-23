@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:ebike_customer/core/di/dependencies.dart';
 import 'package:ebike_customer/domain/repositories/customer_repository.dart';
 import 'package:ebike_customer/domain/repositories/session_repository.dart';
@@ -49,23 +50,25 @@ class _SessionFake implements SessionRepository {
 }
 
 void main() {
-  test(
-      'Riverpod login state validates, handles failure, retries and updates session',
-      () async {
+  test('Riverpod login state validates, handles failure, retries and updates session', () async {
     final repository = _AuthFake();
     final session = _SessionFake();
-    final container = ProviderContainer(overrides: [
-      customerRepositoryProvider.overrideWithValue(repository),
-      sessionRepositoryProvider.overrideWithValue(session),
-    ]);
+    final container = ProviderContainer(
+      overrides: [
+        customerRepositoryProvider.overrideWithValue(repository),
+        sessionRepositoryProvider.overrideWithValue(session),
+      ],
+    );
     addTearDown(container.dispose);
     final subscription = container.listen(loginProvider, (_, __) {});
     addTearDown(subscription.close);
     final notifier = container.read(loginProvider.notifier);
 
     expect(await notifier.login('', ''), false);
-    expect(container.read(loginProvider).error,
-        'Please enter username and password');
+    expect(
+      container.read(loginProvider).error,
+      'Please enter username and password',
+    );
     expect(repository.calls, 0);
     final first = notifier.login('alice', 'wrong');
     expect(container.read(loginProvider).loading, true);
@@ -73,7 +76,21 @@ void main() {
     repository.result.complete(null);
     expect(await first, false);
     expect(
-        container.read(loginProvider).error, 'Incorrect username or password');
+      container.read(loginProvider).error,
+      'Incorrect username or password',
+    );
+
+    repository.result = Completer<String?>();
+    final failed = notifier.login('alice', 'correct');
+    repository.result.completeError(
+      StateError('FirebaseException: permission-denied clients/internal'),
+    );
+    expect(await failed, false);
+    expect(
+      container.read(loginProvider).error,
+      "Couldn't log in. Check your internet connection and try again.",
+    );
+    expect(container.read(loginProvider).loading, false);
 
     notifier.togglePasswordVisibility();
     expect(container.read(loginProvider).obscurePassword, false);
@@ -88,7 +105,7 @@ void main() {
     await container.read(sessionProvider.notifier).logout();
     expect(container.read(sessionProvider).isLoggedIn, false);
     expect(container.read(sessionProvider).lastUsername, 'alice');
-    expect(repository.calls, 2);
+    expect(repository.calls, 3);
   });
 
   test('Payment year selection is isolated by client and scoped container', () {

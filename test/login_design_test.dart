@@ -1,5 +1,7 @@
+import 'package:ebike_customer/presentation/auth/login_hero.dart';
 import 'package:ebike_customer/presentation/auth/login_screen.dart';
 import 'package:ebike_customer/presentation/common/rental_design.dart';
+import 'package:ebike_customer/presentation/common/widgets/developer_credit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +18,7 @@ void main() {
         const ProviderScope(child: MaterialApp(home: LoginScreen())),
       );
       expect(find.text('Welcome back'), findsOneWidget);
+      expect(tester.getSize(find.byType(LoginHero)).height, closeTo(262, 1));
       expect(find.text('Sign in'), findsOneWidget);
       expect(find.text('Cycle Rider'), findsOneWidget);
       final logo = tester.widget<Image>(find.byType(Image));
@@ -28,6 +31,29 @@ void main() {
       expect(find.text('RIDER'), findsOneWidget);
       expect(find.text('CUSTOMER'), findsNothing);
       expect(find.text('Login'), findsOneWidget);
+      expect(find.text('Developed by'), findsOneWidget);
+      expect(find.text('Tricode Lab'), findsOneWidget);
+      final creditTop = tester.getRect(find.text('Developed by'));
+      final creditName = tester.getRect(find.text('Tricode Lab'));
+      expect(creditTop.bottom, lessThanOrEqualTo(creditName.top));
+      final arrow = tester.getRect(find.byIcon(Icons.chevron_right));
+      expect(creditTop.right, closeTo(creditName.right, 1));
+      expect(arrow.right, greaterThan(350));
+      expect(arrow.left - creditName.right, closeTo(4, 1));
+      expect(
+        arrow.center.dy,
+        closeTo((creditTop.top + creditName.bottom) / 2, 1),
+      );
+      expect(creditName.bottom, greaterThan(780));
+      expect(
+        tester.getRect(find.byType(DeveloperCredit)).bottom,
+        closeTo(832, 1),
+      );
+      expect(
+        creditName.top,
+        greaterThan(tester.getRect(find.text('Login')).bottom),
+      );
+
       final first = tester.widget<TextField>(find.byType(TextField).at(0));
       final password = tester.widget<TextField>(find.byType(TextField).at(1));
       expect(first.decoration?.hintText, 'Enter your username');
@@ -60,10 +86,116 @@ void main() {
       await tester.pumpWidget(
         const ProviderScope(child: MaterialApp(home: LoginScreen())),
       );
+      expect(tester.getSize(find.byType(LoginHero)).height, lessThan(220));
       await tester.drag(
         find.byType(SingleChildScrollView),
         const Offset(0, -400),
       );
+      await tester.pumpAndSettle();
+      expect(find.text('Login').hitTestable(), findsOneWidget);
+      await tester.ensureVisible(find.text('Tricode Lab'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tricode Lab').hitTestable(), findsOneWidget);
+      expect(
+        tester.getRect(find.text('Tricode Lab')).top,
+        greaterThan(tester.getRect(find.text('Login')).bottom),
+      );
+
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('resizing pop-up login shrinks the hero and restores it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const ProviderScope(child: MaterialApp(home: LoginScreen())),
+    );
+    expect(tester.getSize(find.byType(LoginHero)).height, closeTo(262, 1));
+    expect(find.byType(AppBar), findsNothing);
+    tester.view.physicalSize = const Size(310, 460);
+    await tester.pumpAndSettle();
+    final compactHeight = tester.getSize(find.byType(LoginHero)).height;
+    expect(compactHeight, lessThan(205));
+    expect(tester.getRect(find.byType(LoginHero)).top, lessThan(20));
+    await tester.ensureVisible(find.text('Tricode Lab'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tricode Lab').hitTestable(), findsOneWidget);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+    tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 24);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(LoginHero)).height, closeTo(262, 1));
+    expect(
+      tester.getRect(find.byType(DeveloperCredit)).bottom,
+      closeTo(808, 1),
+    );
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('Credit remains scrollable above the keyboard and safe inset', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewPadding = const FakeViewPadding(bottom: 24);
+    tester.view.padding = const FakeViewPadding(bottom: 24);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const ProviderScope(child: MaterialApp(home: LoginScreen())),
+    );
+    await tester.tap(find.byType(TextField).first);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    tester.view.padding = const FakeViewPadding();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Tricode Lab'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tricode Lab').hitTestable(), findsOneWidget);
+    expect(
+      tester.getRect(find.text('Tricode Lab')).bottom,
+      lessThanOrEqualTo(544),
+    );
+    await tester.ensureVisible(find.text('Login'));
+    await tester.pumpAndSettle();
+    expect(find.text('Login').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets(
+    'Compact hero and login remain usable at enlarged font and narrow display',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 660);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        const ProviderScope(child: MaterialApp(home: LoginScreen())),
+      );
+      await tester.pumpAndSettle();
+      final hero = tester.getRect(find.byType(LoginHero));
+      for (final text in [
+        'Cycle Rider',
+        'RIDER',
+        'Welcome back',
+        'Your ride. Your rental.',
+      ]) {
+        final bounds = tester.getRect(find.text(text));
+        expect(bounds.top, greaterThanOrEqualTo(hero.top));
+        expect(bounds.bottom, lessThanOrEqualTo(hero.bottom));
+      }
+      await tester.ensureVisible(find.text('Login'));
+      await tester.pumpAndSettle();
+      expect(find.text('Login').hitTestable(), findsOneWidget);
+      await tester.ensureVisible(find.text('Tricode Lab'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tricode Lab').hitTestable(), findsOneWidget);
+      await tester.ensureVisible(find.byType(TextField).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(TextField).first);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Login'));
       await tester.pumpAndSettle();
       expect(find.text('Login').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);

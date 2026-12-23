@@ -15,7 +15,7 @@ import 'package:image/image.dart' as img;
 
 ClientModel _client({
   ClientStatus status = ClientStatus.pendingConfirmation,
-  String phone = '12345678',
+  String phone = '1234567890',
   String referrerPhone = '',
 }) {
   return ClientModel(
@@ -121,8 +121,21 @@ void main() {
       final phone = find.byType(TextFormField).at(1);
       await tester.enterText(phone, '+1234567890123456');
       await tester.pumpAndSettle();
-      expect(find.text('12345678'), findsOneWidget);
+      expect(find.text('1234567890'), findsOneWidget);
       expect(find.text('+1234567890123456'), findsNothing);
+      await tester.enterText(phone, '+123456789');
+      await tester.pumpAndSettle();
+      expect(find.text('+123456789'), findsOneWidget);
+      expect(
+        find.text('Phone number must have at least 10 digits'),
+        findsOneWidget,
+      );
+      await tester.enterText(phone, '+1234567890');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Phone number must have at least 10 digits'),
+        findsNothing,
+      );
       await tester.enterText(phone, '+123456789012345');
       await tester.pumpAndSettle();
       expect(find.text('+123456789012345'), findsOneWidget);
@@ -132,6 +145,18 @@ void main() {
       await tester.enterText(referrer, 'Not a number');
       await tester.pumpAndSettle();
       expect(find.text('Not a number'), findsNothing);
+      await tester.enterText(referrer, '123456789');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Phone number must have at least 10 digits'),
+        findsOneWidget,
+      );
+      await tester.enterText(referrer, '');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Phone number must have at least 10 digits'),
+        findsNothing,
+      );
       await tester.enterText(referrer, '+');
       await tester.pumpAndSettle();
       expect(
@@ -186,6 +211,39 @@ void main() {
     },
   );
 
+  testWidgets('unchanged legacy short numeric phone is omitted on correction', (
+    tester,
+  ) async {
+    final service = _FakeFirestoreService();
+    await tester.pumpWidget(
+      testScope(
+        MaterialApp(
+          home: InfoFormScreen(
+            client: _client(phone: '123456789', referrerPhone: '+123456789'),
+          ),
+        ),
+        repository: service,
+      ),
+    );
+    await tester.enterText(find.byType(TextFormField).first, 'Corrected name');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await _scrollTo(tester, find.text('Update'));
+    await tester.tap(find.text('Update'));
+    await tester.pump();
+    expect(service.actualFields?['fullName'], 'Corrected name');
+    expect(service.actualFields?.containsKey('phone'), false);
+    expect(service.actualFields?.containsKey('referrerPhone'), false);
+    service.result.complete(
+      const InfoSubmissionResult(
+        submissionId: 'updated',
+        documentUrls: {},
+        replacedUrls: [],
+      ),
+    );
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('Submitted information remains editable with saved documents', (
     tester,
   ) async {
@@ -193,6 +251,14 @@ void main() {
       testScope(MaterialApp(home: InfoFormScreen(client: _client()))),
     );
     expect(find.text('Test Client'), findsOneWidget);
+    final heading = tester.widget<Text>(find.text('Waiting for approval'));
+    final hint = tester.widget<Text>(
+      find.text(
+        'You can update your information and documents until they are approved.',
+      ),
+    );
+    expect(heading.style?.fontWeight, FontWeight.w800);
+    expect(heading.style!.fontSize!, greaterThan(hint.style!.fontSize!));
     await tester.enterText(find.byType(TextFormField).first, 'Corrected Name');
     expect(find.text('Corrected Name'), findsOneWidget);
 
@@ -240,9 +306,113 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Update'), findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, 1000));
+      await tester.pumpAndSettle();
+      expect(find.text('Waiting for approval'), findsOneWidget);
+      expect(
+        find.text(
+          'You can update your information and documents until they are approved.',
+        ),
+        findsOneWidget,
+      );
       expect(find.byType(CircularProgressIndicator), findsNothing);
     },
   );
+
+  for (final message in [
+    'Could not read the selected image. Please select a valid photo.',
+    'Could not open the selected image. Please select it again.',
+    'Please upload a clear, smaller photo of your document and try again.',
+  ]) {
+    testWidgets('Document preparation error: $message', (tester) async {
+      final service = _FakeFirestoreService();
+      await tester.pumpWidget(
+        testScope(
+          MaterialApp(home: InfoFormScreen(client: _client())),
+          repository: service,
+        ),
+      );
+      await _scrollTo(tester, find.text('Update'));
+      await tester.tap(find.text('Update'));
+      await tester.pump();
+      service.result.completeError(FormatException(message));
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      for (final technical in [
+        'FormatException',
+        '200 KB',
+        '500 KB',
+        'compression',
+      ]) {
+        expect(find.textContaining(technical), findsNothing);
+      }
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(
+        tester
+            .widget<ElevatedButton>(
+              find.widgetWithText(ElevatedButton, 'Update'),
+            )
+            .onPressed,
+        isNotNull,
+      );
+    });
+  }
+  for (final (error, message) in [
+    (
+      StateError('FirebaseException: permission-denied storage/internal'),
+      "Couldn't save your information. Please try again.",
+    ),
+    (
+      const FormatException('Decoder compression KB technical string'),
+      "Couldn't save your information. Please try again.",
+    ),
+    (
+      TimeoutException('Database operation timed out internally'),
+      'This is taking longer than expected. Check your internet connection and try again.',
+    ),
+    (
+      InfoSubmissionClosedException(),
+      'Your information has already been approved.',
+    ),
+    (
+      InfoSubmissionConflictException(),
+      'Your saved information has changed. Review it and try again.',
+    ),
+  ]) {
+    testWidgets('Submission failure maps safely: $message', (tester) async {
+      final service = _FakeFirestoreService();
+      await tester.pumpWidget(
+        testScope(
+          MaterialApp(home: InfoFormScreen(client: _client())),
+          repository: service,
+        ),
+      );
+      await _scrollTo(tester, find.text('Update'));
+      await tester.tap(find.text('Update'));
+      await tester.pump();
+      service.result.completeError(error);
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      for (final technical in [
+        'FirebaseException',
+        'FormatException',
+        'permission-denied',
+        'storage/internal',
+        'compression KB',
+        'Database operation',
+      ]) {
+        expect(find.textContaining(technical), findsNothing);
+      }
+      expect(
+        tester
+            .widget<ElevatedButton>(
+              find.widgetWithText(ElevatedButton, 'Update'),
+            )
+            .onPressed,
+        isNotNull,
+      );
+    });
+  }
 
   testWidgets('An unconfirmed save clears loading and allows retry', (
     tester,

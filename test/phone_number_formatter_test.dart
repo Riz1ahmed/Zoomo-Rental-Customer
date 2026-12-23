@@ -17,7 +17,14 @@ void main() {
     ]) {
       expect(formatter.formatEditUpdate(v('123'), v(invalid)).text, '123');
     }
-    for (final valid in ['', '+', '123', '+123456789012345']) {
+    for (final valid in [
+      '',
+      '+',
+      '123',
+      '123456789',
+      '+1234567890',
+      '+123456789012345',
+    ]) {
       expect(formatter.formatEditUpdate(v('123'), v(valid)).text, valid);
     }
   });

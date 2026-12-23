@@ -60,7 +60,7 @@ class _NotificationTileState extends ConsumerState<NotificationTile> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text(
-                'Message opened, but its read status could not be saved on this device.',
+                "Couldn't mark this message as read. Please try again.",
               ),
             ),
           );
@@ -90,9 +90,9 @@ class _NotificationTileState extends ConsumerState<NotificationTile> {
           ],
         ),
         actions: [
-          TextButton(
+          RentalDialogAction(
+            label: 'Close',
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Close'),
           ),
         ],
       ),

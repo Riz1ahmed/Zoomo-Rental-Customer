@@ -105,6 +105,11 @@ void main() {
       InfoFormState(selected: {'recepisse': File('/tmp/new.jpg')}),
     );
     expect(view.submitLabel, 'Update');
+    expect(view.heading, 'Waiting for approval');
+    expect(
+      view.description,
+      'You can update your information and documents until they are approved.',
+    );
     expect(view.allDocumentsPresent, true);
     expect(view.documents[1].subtitle, 'new.jpg');
     expect(view.documents[1].canPreview, true);

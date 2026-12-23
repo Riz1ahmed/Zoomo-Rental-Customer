@@ -3,17 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
-    'phone regex accepts only optional leading plus and 1–15 ASCII digits',
+    'phone regex accepts only optional leading plus and 10–15 ASCII digits',
     () {
       for (final value in [
         '123456789012345',
         '+123456789012345',
-        '030123456',
-        '1',
+        '0301234567',
+        '+1234567890',
+        '12345678901',
       ]) {
         expect(phoneNumberError(value), isNull, reason: value);
       }
       expect(phoneNumberError('+1234567890123456'), contains('15 digits'));
+      expect(phoneNumberError('123456789'), contains('10 digits'));
+      expect(phoneNumberError('+123456789'), contains('10 digits'));
+      expect(phoneNumberError('1'), contains('10 digits'));
       expect(phoneNumberError('1234567890123456'), contains('15 digits'));
     },
   );
@@ -47,6 +51,15 @@ void main() {
         isNull,
       );
       expect(isUnchangedInvalidPhone('old-number', 'old-number'), true);
+      expect(
+        phoneNumberError('123456789', unchangedLegacyValue: '123456789'),
+        isNull,
+      );
+      expect(isUnchangedInvalidPhone('123456789', '123456789'), true);
+      expect(
+        phoneNumberError('123456788', unchangedLegacyValue: '123456789'),
+        contains('10 digits'),
+      );
       expect(
         phoneNumberError('old-number2', unchangedLegacyValue: 'old-number'),
         isNotNull,

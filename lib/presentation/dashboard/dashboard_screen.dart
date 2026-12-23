@@ -36,6 +36,7 @@ class DashboardScreen extends ConsumerWidget {
       appBar: RentalHeader(
         title: view.greeting,
         subtitle: view.usernameSuffix,
+        italicSubtitle: true,
         leading: const RentalBrandMark(size: 48),
         action: RentalIconAction(
           icon: Icons.logout,
@@ -48,8 +49,6 @@ class DashboardScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
           children: [
-            _AccountStatusBanner(view: view),
-            const SizedBox(height: 10),
             if (view.showRentalDetails) ...[
               RentalSurface(
                 color: RentalDesign.ink,
@@ -84,6 +83,10 @@ class DashboardScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 10),
+            ],
+            _AccountStatusBanner(view: view),
+            const SizedBox(height: 10),
+            if (view.showRentalDetails) ...[
               RentalSurface(
                 radius: 22,
                 padding: const EdgeInsets.all(16),

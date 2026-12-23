@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:ebike_customer/domain/entities/client_model.dart';
 
 import 'info_form_view.dart';
+import 'info_form_feedback.dart';
 import '../../core/utils/validation_utils.dart';
 import '../../core/utils/phone_number_utils.dart';
 import 'info_form_notifier.dart';
@@ -77,10 +78,10 @@ class _InfoFormScreenState extends ConsumerState<InfoFormScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Error: $e')));
+          .showSnackBar(const SnackBar(content: Text(informationSaveFailed)));
     }
   }
 
@@ -137,8 +138,19 @@ class _InfoFormScreenState extends ConsumerState<InfoFormScreen> {
       onTap: !doc.enabled
           ? null
           : () async {
-              final f = await _pickFile();
-              if (f != null && mounted) _notifier.selectDocument(doc.type, f);
+              try {
+                final f = await _pickFile();
+                if (f != null && mounted) _notifier.selectDocument(doc.type, f);
+              } catch (_) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      "Couldn't open your photos. Please try again.",
+                    ),
+                  ),
+                );
+              }
             },
       child: Row(
         children: [
@@ -224,6 +236,17 @@ class _InfoFormScreenState extends ConsumerState<InfoFormScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
             children: [
+              if (view.heading != null) ...[
+                Text(
+                  view.heading!,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: view.headingColor,
+                  ),
+                ),
+                const SizedBox(height: 4),
+              ],
               Text(
                 view.description,
                 style: TextStyle(fontSize: 13, color: view.descriptionColor),

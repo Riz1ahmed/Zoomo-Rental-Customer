@@ -1,3 +1,5 @@
+import '../../converters/document_storage_identity.dart';
+
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -137,10 +139,10 @@ class FirestoreService {
         final result = InfoSubmissionResult(
           submissionId: submissionId,
           documentUrls: retainedUrls,
-          replacedUrls: replacedUrls
-              .where((url) => !retainedUrls.values.contains(url))
-              .toSet()
-              .toList(),
+          replacedUrls: unreferencedDocumentUrls(
+            replacedUrls,
+            retainedUrls.values,
+          ),
         );
         submitted = result;
         return result;

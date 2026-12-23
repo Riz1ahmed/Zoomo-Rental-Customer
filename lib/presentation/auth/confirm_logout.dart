@@ -16,7 +16,16 @@ Future<void> confirmLogout(
     confirmLabel: 'Log out',
   );
   if (!confirmed || !context.mounted) return;
-  await logout();
+  try {
+    await logout();
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Couldn't log out. Please try again.")),
+      );
+    }
+    return;
+  }
   if (!context.mounted) return;
   Navigator.of(context)
       .pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));

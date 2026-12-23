@@ -5,21 +5,41 @@ import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
 class ImageUtil {
-  static const int maxUploadBytes = 200 * 1024;
-  static const int _maximumLongEdge = 1800;
+  // These are the only photo preparation messages intended for riders.
+  static const unreadablePhoto =
+      'Could not read the selected image. Please select a valid photo.';
+  static const unopenedPhoto =
+      'Could not open the selected image. Please select it again.';
+  static const smallerPhoto =
+      'Please upload a clear, smaller photo of your document and try again.';
+  static const int preferredUploadBytes = 200 * 1024;
+  static const int maxUploadBytes = 500 * 1024;
+  static const int _maximumLongEdge = 1280;
+  static const int _maximumShortEdge = 720;
   static const int _minimumLongEdge = 1000;
 
   static Future<Uint8List> prepareDocumentForUpload(File file) async {
-    final bytes = await file.readAsBytes();
+    Uint8List bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } on FileSystemException {
+      throw const FormatException(unopenedPhoto);
+    }
     return compute(compressDocument, bytes);
   }
 
-  /// Encodes a readable JPEG below the upload limit, retaining the original
-  /// aspect ratio and preferring larger dimensions and higher quality.
+  /// Prefers a readable JPEG at or below 200 KiB, retaining aspect ratio.
+  /// High-detail images may use up to 500 KiB rather than sacrificing
+  /// readable resolution or quality to the smaller target.
   static Uint8List compressDocument(Uint8List originalBytes) {
-    var source = img.decodeImage(originalBytes);
+    img.Image? source;
+    try {
+      source = img.decodeImage(originalBytes);
+    } on Exception {
+      throw const FormatException(unreadablePhoto);
+    }
     if (source == null) {
-      throw const FormatException('Could not read the selected image.');
+      throw const FormatException(unreadablePhoto);
     }
 
     if (source.exif.imageIfd.hasOrientation &&
@@ -36,9 +56,22 @@ class ImageUtil {
     }
 
     final originalLongEdge = math.max(source.width, source.height);
-    var longEdge = math.min(originalLongEdge, _maximumLongEdge);
-    final minimumLongEdge = math.min(originalLongEdge, _minimumLongEdge);
+    final originalShortEdge = math.min(source.width, source.height);
+    // Fit the orientation-corrected image inside a 1280×720 landscape /
+    // 720×1280 portrait box. Both dimensions are limited without upscaling.
+    var longEdge = math.min(
+      math.min(originalLongEdge, _maximumLongEdge),
+      originalLongEdge * _maximumShortEdge ~/ originalShortEdge,
+    );
+    // For non-widescreen photos the 720p box can already require a
+    // long edge below 1000px. Never try to enlarge those or reduce them
+    // further just to meet the preferred file size.
+    final minimumLongEdge = math.min(longEdge, _minimumLongEdge);
 
+    // Keep the first candidate below the hard maximum. Iteration order
+    // prefers the largest readable dimensions, then highest JPEG quality.
+    // Continue seeking the smaller target without re-encoding the fallback.
+    Uint8List? fallback;
     while (true) {
       final current = originalLongEdge == longEdge
           ? source
@@ -49,16 +82,20 @@ class ImageUtil {
               interpolation: img.Interpolation.average,
             );
       for (final quality in [86, 78, 70, 62, 55]) {
-        final bytes = img.encodeJpg(current,
-            quality: quality, chroma: img.JpegChroma.yuv420);
-        if (bytes.length <= maxUploadBytes) return bytes;
+        final bytes = img.encodeJpg(
+          current,
+          quality: quality,
+          chroma: img.JpegChroma.yuv420,
+        );
+        if (bytes.length <= preferredUploadBytes) return bytes;
+        if (fallback == null && bytes.length <= maxUploadBytes) {
+          fallback = bytes;
+        }
       }
       if (longEdge <= minimumLongEdge) break;
       longEdge = math.max(minimumLongEdge, (longEdge * 0.85).round());
     }
-    throw const FormatException(
-      'This image could not be reduced to 200 KB at usable quality. '
-      'Please take a clear photo in good lighting and try again.',
-    );
+    if (fallback != null) return fallback;
+    throw const FormatException(smallerPhoto);
   }
 }

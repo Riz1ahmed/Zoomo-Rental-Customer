@@ -9,6 +9,7 @@ import '../../core/utils/phone_number_utils.dart';
 import '../../domain/entities/info_submission.dart';
 import '../../domain/entities/client_model.dart';
 import 'info_form_view.dart';
+import 'info_form_feedback.dart';
 
 class InfoFormState {
   final AsyncValue<void> submission;
@@ -94,11 +95,15 @@ class InfoFormNotifier extends Notifier<InfoFormState> {
         patch.remove('referrerPhone');
       }
     }
-    await submit(
-      fields: patch,
-      expectedSubmissionId: view.submissionId,
-      remoteSubmissionId: client.infoSubmissionId,
-    );
+    try {
+      await submit(
+        fields: patch,
+        expectedSubmissionId: view.submissionId,
+        remoteSubmissionId: client.infoSubmissionId,
+      );
+    } catch (error) {
+      return informationFailureMessage(error);
+    }
     return view.successMessage;
   }
 

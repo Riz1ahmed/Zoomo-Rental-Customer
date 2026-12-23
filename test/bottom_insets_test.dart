@@ -57,7 +57,7 @@ void main() {
         id: 'c',
         username: 'alice',
         fullName: 'Alice',
-        phone: '1234',
+        phone: '1234567890',
         address: 'Berlin',
       );
       await tester.pumpWidget(

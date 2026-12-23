@@ -4,10 +4,16 @@ import '../common/rental_design.dart';
 import '../common/widgets/rental_brand_mark.dart';
 
 class LoginHero extends StatelessWidget {
-  const LoginHero({super.key});
+  const LoginHero({super.key, this.roominess = 1});
+
+  /// A viewport-derived value: 0 is compact, 1 preserves the regular hero.
+  final double roominess;
 
   @override
   Widget build(BuildContext context) {
+    final scale = roominess.clamp(0.0, 1.0).toDouble();
+    double space(double compact, double regular) =>
+        compact + (regular - compact) * scale;
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
       child: ColoredBox(
@@ -16,66 +22,72 @@ class LoginHero extends StatelessWidget {
           children: [
             const Positioned.fill(child: CustomPaint(painter: _RoadLines())),
             Padding(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.symmetric(
+                horizontal: space(16, 24),
+                vertical: space(12, 20),
+              ),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 230),
+                constraints: BoxConstraints(minHeight: space(150, 222)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(
-                      height: 48,
+                    ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: space(34, 48)),
                       child: Row(
                         children: [
-                          RentalBrandMark(size: 32),
-                          SizedBox(width: 10),
+                          RentalBrandMark(size: space(28, 32)),
+                          const SizedBox(width: 10),
                           Flexible(
                             child: Text(
                               'Cycle Rider',
                               style: TextStyle(
                                 color: Colors.white,
-                                fontSize: 17,
+                                fontSize: space(15, 17),
                                 fontWeight: FontWeight.w800,
                               ),
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 26),
+                    SizedBox(height: space(10, 22)),
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 6,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: space(12, 18),
+                        vertical: space(4, 6),
                       ),
                       decoration: BoxDecoration(
                         color: const Color(0xFF30332D),
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: const Text(
+                      child: Text(
                         'RIDER',
                         style: TextStyle(
                           color: RentalDesign.lime,
-                          fontSize: 11,
+                          fontSize: space(10, 11),
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    const Text(
+                    SizedBox(height: space(6, 8)),
+                    Text(
                       'Welcome back',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 31,
+                        fontSize: space(24, 31),
                         fontWeight: FontWeight.w800,
                         height: 1.12,
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Your ride. Your rental.',
-                      style: TextStyle(color: Color(0xFFC7CBC2), fontSize: 15),
+                      style: TextStyle(
+                        color: const Color(0xFFC7CBC2),
+                        fontSize: space(13, 15),
+                      ),
                     ),
                   ],
                 ),

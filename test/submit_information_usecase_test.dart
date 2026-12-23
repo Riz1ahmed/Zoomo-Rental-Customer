@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:ebike_customer/domain/entities/info_submission.dart';
@@ -10,6 +11,12 @@ class _Clients implements ClientRepository {
   Object? error;
   Map<String, dynamic>? fields;
   String? expectedId;
+  Completer<InfoSubmissionResult>? pending;
+  InfoSubmissionResult result = const InfoSubmissionResult(
+    submissionId: 'new-id',
+    documentUrls: {'passportUrl': 'new-passport'},
+    replacedUrls: ['old-passport'],
+  );
   @override
   Future<InfoSubmissionResult> submitInfo(
     String id,
@@ -19,11 +26,7 @@ class _Clients implements ClientRepository {
     this.fields = fields;
     expectedId = expectedSubmissionId;
     if (error != null) throw error!;
-    return const InfoSubmissionResult(
-      submissionId: 'new-id',
-      documentUrls: {'passportUrl': 'new-passport'},
-      replacedUrls: ['old-passport'],
-    );
+    return pending?.future ?? result;
   }
 
   @override
@@ -32,6 +35,7 @@ class _Clients implements ClientRepository {
 
 class _Documents implements DocumentRepository {
   final deleted = <String>[];
+  String? deleteFailure;
 
   @override
   Future<String> uploadDocument({
@@ -43,6 +47,7 @@ class _Documents implements DocumentRepository {
   @override
   Future<void> deleteDocument(String clientId, String url) async {
     deleted.add(url);
+    if (url == deleteFailure) throw StateError('synthetic cleanup failure');
   }
 }
 
@@ -99,12 +104,20 @@ void main() {
           onProgress: progress.add,
         );
     await expectLater(
-      save({'phone': '+123456789', 'referrerPhone': 'abc'}),
+      save({'phone': '+123456789', 'referrerPhone': ''}),
+      throwsFormatException,
+    );
+    await expectLater(
+      save({'phone': '+1234567890', 'referrerPhone': '123456789'}),
+      throwsFormatException,
+    );
+    await expectLater(
+      save({'phone': '+1234567890', 'referrerPhone': 'abc'}),
       throwsFormatException,
     );
     expect(clients.fields, isNull);
-    await save({'phone': '+123456789', 'referrerPhone': ''});
-    expect(clients.fields, {'phone': '+123456789', 'referrerPhone': ''});
+    await save({'phone': '+1234567890', 'referrerPhone': ''});
+    expect(clients.fields, {'phone': '+1234567890', 'referrerPhone': ''});
   });
 
   test(
@@ -125,6 +138,44 @@ void main() {
       expect(documents.deleted, ['old-passport']);
     },
   );
+
+  test('old object cleanup waits for confirmed Firestore write', () async {
+    clients.pending = Completer<InfoSubmissionResult>();
+    final submitted = submit();
+    await Future<void>.delayed(Duration.zero);
+    expect(clients.fields?['passportUrl'], 'new-passport');
+    expect(documents.deleted, isEmpty);
+    clients.pending!.complete(clients.result);
+    await submitted;
+    expect(documents.deleted, ['old-passport']);
+  });
+
+  test('unchanged document refs have no cleanup and a cleanup failure does not invalidate save', () async {
+    clients.result = const InfoSubmissionResult(
+      submissionId: 'unchanged',
+      documentUrls: {'passportUrl': 'kept'},
+      replacedUrls: [],
+    );
+    final noReplacement = await SubmitInformation(clients, documents)(
+      clientId: 'client',
+      fields: {'fullName': 'Changed'},
+      expectedSubmissionId: 'old-id',
+      replacements: {},
+      isOpen: () => true,
+      onProgress: progress.add,
+    );
+    expect(noReplacement.submissionId, 'unchanged');
+    expect(documents.deleted, isEmpty);
+    clients.result = const InfoSubmissionResult(
+      submissionId: 'new-id',
+      documentUrls: {'passportUrl': 'new-passport'},
+      replacedUrls: ['old-passport', 'old-domicile'],
+    );
+    documents.deleteFailure = 'old-passport';
+    expect((await submit()).submissionId, 'new-id');
+    await Future<void>.delayed(Duration.zero);
+    expect(documents.deleted, ['old-passport', 'old-domicile']);
+  });
 
   test('definite rejection deletes staged replacement only', () async {
     clients.error = InfoSubmissionConflictException();

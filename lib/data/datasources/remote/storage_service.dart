@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:firebase_storage/firebase_storage.dart';
 
+import '../../converters/document_storage_identity.dart';
+
 class StorageService {
   final _storage = FirebaseStorage.instance;
 
@@ -20,11 +22,14 @@ class StorageService {
     required String docType,
     required Uint8List bytes,
   }) async {
-    final version = '${DateTime.now().microsecondsSinceEpoch}-'
+    final version =
+        '${DateTime.now().microsecondsSinceEpoch}-'
         '${Random.secure().nextInt(1 << 32).toRadixString(16)}';
     final ref = _storage.ref('clients/$clientId/$docType-$version.jpg');
-    final task =
-        ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
+    final task = ref.putData(
+      bytes,
+      SettableMetadata(contentType: 'image/jpeg'),
+    );
     try {
       await task.timeout(const Duration(seconds: 45));
       return await ref.getDownloadURL().timeout(const Duration(seconds: 15));
@@ -32,7 +37,8 @@ class StorageService {
       unawaited(_cancelAndCleanUp(task, ref));
       if (error is TimeoutException) {
         throw TimeoutException(
-            'Document upload timed out. Check your internet connection and try again.');
+          'Document upload timed out. Check your internet connection and try again.',
+        );
       }
       rethrow;
     }
@@ -49,10 +55,10 @@ class StorageService {
 
   Future<void> deleteDocument(String clientId, String url) async {
     try {
-      final ref = _storage.refFromURL(url);
-      if (ref.bucket == _storage.bucket &&
-          ref.fullPath.startsWith('clients/$clientId/')) {
-        await _deleteIfPossible(ref);
+      final identity = documentStorageIdentity(url);
+      if (identity != null &&
+          isOwnedDocumentObject(identity, clientId, _storage.bucket)) {
+        await _deleteIfPossible(_storage.ref(identity.path));
       }
     } catch (_) {
       // A legacy URL may not reference a file in this Firebase Storage bucket.

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/di/dependencies.dart';
 import '../../domain/entities/rental_message.dart';
 
@@ -6,7 +7,8 @@ class MessageHistoryState {
   final List<RentalMessage> items;
   final AsyncValue<void> request;
   bool get loading => request.isLoading;
-  String? get error => request.hasError ? request.error.toString() : null;
+  String? get error =>
+      request.hasError ? 'Unable to load messages. Please try again.' : null;
   final bool hasMore;
 
   final bool retryRefresh;
@@ -20,7 +22,8 @@ class MessageHistoryState {
 
 final messageHistoryProvider = NotifierProvider.autoDispose
     .family<MessageHistoryNotifier, MessageHistoryState, String>(
-        MessageHistoryNotifier.new);
+      MessageHistoryNotifier.new,
+    );
 
 class MessageHistoryNotifier extends Notifier<MessageHistoryState> {
   final String clientId;
@@ -33,7 +36,9 @@ class MessageHistoryNotifier extends Notifier<MessageHistoryState> {
       if (ref.mounted) await _fetch(refresh: true, initial: true);
     });
     return const MessageHistoryState(
-        request: AsyncLoading(), retryRefresh: true);
+      request: AsyncLoading(),
+      retryRefresh: true,
+    );
   }
 
   Future<void> load({bool refresh = false}) => _fetch(refresh: refresh);
@@ -43,10 +48,11 @@ class MessageHistoryNotifier extends Notifier<MessageHistoryState> {
     if (!ref.mounted || (state.loading && !initial)) return;
     final previous = state;
     state = MessageHistoryState(
-        items: previous.items,
-        request: const AsyncLoading(),
-        hasMore: previous.hasMore,
-        retryRefresh: refresh);
+      items: previous.items,
+      request: const AsyncLoading(),
+      hasMore: previous.hasMore,
+      retryRefresh: refresh,
+    );
     try {
       final page = await ref
           .read(messageUseCasesProvider)
@@ -57,17 +63,21 @@ class MessageHistoryNotifier extends Notifier<MessageHistoryState> {
       items.addAll(page.items.where((item) => ids.add(item.id)));
       _cursor = page.cursor;
       state = MessageHistoryState(
-          items: List.unmodifiable(items),
-          hasMore: page.hasMore,
-          retryRefresh: refresh);
+        items: List.unmodifiable(items),
+        hasMore: page.hasMore,
+        retryRefresh: refresh,
+      );
     } catch (_) {
       if (ref.mounted) {
         state = MessageHistoryState(
-            items: previous.items,
-            hasMore: previous.hasMore,
-            retryRefresh: refresh,
-            request: AsyncError('Unable to load messages. Please try again.',
-                StackTrace.current));
+          items: previous.items,
+          hasMore: previous.hasMore,
+          retryRefresh: refresh,
+          request: AsyncError(
+            'Unable to load messages. Please try again.',
+            StackTrace.current,
+          ),
+        );
       }
     }
   }

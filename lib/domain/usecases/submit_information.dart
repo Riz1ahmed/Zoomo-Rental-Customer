@@ -77,7 +77,12 @@ class SubmitInformation {
 
   Future<void> _deleteDocuments(String clientId, Iterable<String> urls) async {
     for (final url in urls) {
-      await documents.deleteDocument(clientId, url);
+      try {
+        await documents.deleteDocument(clientId, url);
+      } catch (_) {
+        // Cleanup is best effort. A failure must not undo the committed
+        // document or prevent cleanup of any other replaced object.
+      }
     }
   }
 }

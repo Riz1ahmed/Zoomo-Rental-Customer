@@ -138,6 +138,11 @@ void main() {
       expect(mark, findsOneWidget);
       final logo = tester.getRect(mark);
       final greeting = tester.getRect(find.text('Hi, Alex Rider'));
+      final userText = tester.widget<Text>(find.text('@alex01'));
+      final nameText = tester.widget<Text>(find.text('Hi, Alex Rider'));
+      expect(userText.style?.fontStyle, FontStyle.italic);
+      expect(userText.style?.fontWeight, FontWeight.w400);
+      expect(nameText.style?.fontStyle, isNot(FontStyle.italic));
       final username = tester.getRect(find.text('@alex01'));
       final logout = tester.getRect(find.byTooltip('Logout'));
       expect(logo.size, const Size(48, 48));
@@ -148,41 +153,78 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-  testWidgets('active dashboard shows the dot; nonactive displays remain', (
-    tester,
-  ) async {
-    for (final status in [
-      ClientStatus.active,
-      ClientStatus.blocked,
-      ClientStatus.inactive,
-    ]) {
-      final client = ClientModel(
-        id: 'sample',
-        username: 'alex01',
-        status: status,
-      );
-      await tester.pumpWidget(
-        customerDesignFixture(DashboardScreen(client: client)),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.byType(ActiveStatusIndicator),
-        status == ClientStatus.active ? findsOneWidget : findsNothing,
-      );
-      expect(
-        find.byIcon(Icons.block),
-        status == ClientStatus.blocked ? findsOneWidget : findsNothing,
-      );
-      expect(
-        find.byType(BlockedWarningBanner),
-        status == ClientStatus.blocked ? findsOneWidget : findsNothing,
-      );
-      expect(find.byIcon(Icons.check_circle), findsNothing);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
-    }
-  });
+  testWidgets(
+    'Payment card precedes status and rental details at narrow widths',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      for (final status in [
+        ClientStatus.active,
+        ClientStatus.blocked,
+        ClientStatus.inactive,
+      ]) {
+        final client = ClientModel(
+          id: 'sample',
+          username: 'alex01',
+          status: status,
+          bikeNumber: 'ZR-100',
+          nextPaymentDate: DateTime(2099, 1, 21),
+        );
+        await tester.pumpWidget(
+          customerDesignFixture(DashboardScreen(client: client)),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(ActiveStatusIndicator),
+          status == ClientStatus.active ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byIcon(Icons.block),
+          status == ClientStatus.blocked ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byType(BlockedWarningBanner),
+          status == ClientStatus.blocked ? findsOneWidget : findsNothing,
+        );
+        final statusText = switch (status) {
+          ClientStatus.active => find.text('Cycle Active'),
+          ClientStatus.blocked => find.textContaining(
+            'Your cycle has been blocked.',
+          ),
+          _ => find.textContaining('currently inactive'),
+        };
+        final paymentButton = find.text('Payment History');
+        expect(statusText, findsOneWidget);
+        if (status == ClientStatus.inactive) {
+          expect(find.text('Next Payment Date'), findsNothing);
+          expect(
+            tester.getRect(statusText).bottom,
+            lessThan(tester.getRect(paymentButton).top),
+          );
+          expect(find.text('Bike Number'), findsNothing);
+        } else {
+          expect(find.text('Next Payment Date'), findsOneWidget);
+          expect(
+            tester.getRect(paymentButton).bottom,
+            lessThan(tester.getRect(statusText).top),
+          );
+          expect(
+            tester.getRect(statusText).bottom,
+            lessThan(tester.getRect(find.text('Bike Number')).top),
+          );
+          expect(
+            tester.getRect(find.text('Bike Number')).bottom,
+            lessThan(tester.getRect(find.text('Recent Messages')).top),
+          );
+        }
+        expect(find.byIcon(Icons.check_circle), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
+    },
+  );
   testWidgets(
     'all assigned batteries display without marker and distinguish main',
     (tester) async {

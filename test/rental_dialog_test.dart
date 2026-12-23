@@ -1,3 +1,4 @@
+import 'package:ebike_customer/presentation/common/rental_design.dart';
 import 'package:ebike_customer/presentation/common/widgets/rental_dialog.dart';
 import 'package:ebike_customer/presentation/common/theme.dart';
 import 'package:flutter/material.dart';
@@ -43,6 +44,26 @@ void main() {
         tester.widget<AlertDialog>(find.byType(AlertDialog)).scrollable,
         true,
       );
+      final shell = tester.widget<AlertDialog>(find.byType(AlertDialog));
+      expect(shell.titleTextStyle?.color, RentalDesign.ink);
+      expect(shell.titleTextStyle?.fontWeight, FontWeight.w800);
+      expect(shell.backgroundColor, RentalDesign.surface);
+      final primary = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Continue'),
+      );
+      final secondary = tester.widget<OutlinedButton>(
+        find.widgetWithText(OutlinedButton, 'Go back'),
+      );
+      expect(primary.style?.backgroundColor?.resolve({}), RentalDesign.lime);
+      expect(secondary.style?.side?.resolve({})?.color, RentalDesign.border);
+      final primaryRect = tester.getRect(
+        find.widgetWithText(FilledButton, 'Continue'),
+      );
+      final secondaryRect = tester.getRect(
+        find.widgetWithText(OutlinedButton, 'Go back'),
+      );
+      expect(primaryRect.width, closeTo(secondaryRect.width, 0.1));
+      expect(primaryRect.height, greaterThanOrEqualTo(48));
       await tester.tap(find.text('Go back'));
       await tester.pumpAndSettle();
       expect(result, false);
@@ -80,9 +101,9 @@ void main() {
                       title: 'Message',
                       content: Text(List.filled(90, 'Long text ').join()),
                       actions: [
-                        TextButton(
+                        RentalDialogAction(
+                          label: 'Close',
                           onPressed: () => Navigator.of(dialogContext).pop(),
-                          child: const Text('Close'),
                         ),
                       ],
                     ),
@@ -98,6 +119,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(RentalDialog), findsOneWidget);
       expect(find.byType(SingleChildScrollView), findsWidgets);
+      final close = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Close'),
+      );
+      expect(close.style?.backgroundColor?.resolve({}), RentalDesign.lime);
+      expect(
+        tester.getSize(find.widgetWithText(FilledButton, 'Close')).width,
+        greaterThan(200),
+      );
       expect(find.text('Close').hitTestable(), findsOneWidget);
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
