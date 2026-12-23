@@ -18,7 +18,10 @@ void main() {
         const ProviderScope(child: MaterialApp(home: LoginScreen())),
       );
       expect(find.text('Welcome back'), findsOneWidget);
-      expect(tester.getSize(find.byType(LoginHero)).height, closeTo(262, 1));
+      expect(
+        tester.getSize(find.byType(LoginHero)).height,
+        lessThanOrEqualTo(215),
+      );
       expect(find.text('Sign in'), findsOneWidget);
       expect(find.text('Cycle Rider'), findsOneWidget);
       final logo = tester.widget<Image>(find.byType(Image));
@@ -104,36 +107,113 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-  testWidgets('resizing pop-up login shrinks the hero and restores it', (
+  testWidgets('hero uses only leftover space across real and popup windows', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = const Size(411, 891);
     tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+    tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 24);
+    tester.platformDispatcher.textScaleFactorTestValue = .8;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      const ProviderScope(child: MaterialApp(home: LoginScreen())),
+    );
+    double height() => tester.getSize(find.byType(LoginHero)).height;
+    ScrollPosition position() => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(SingleChildScrollView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    expect(height(), inInclusiveRange(100, 184));
+    final fullHeight = height();
+    expect(position().maxScrollExtent, closeTo(0, 1));
+    debugPrint('411×891, 0.8 text: ${height()}dp');
+    for (final size in [
+      const Size(411, 700),
+      const Size(411, 500),
+      const Size(580, 400),
+      const Size(320, 560),
+      const Size(280, 350),
+      const Size(280, 891),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      debugPrint(
+        '${size.width}×${size.height}, 0.8 text: ${height()}dp; scroll ${position().maxScrollExtent}',
+      );
+      expect(height(), lessThanOrEqualTo(fullHeight));
+      if (position().maxScrollExtent > 1) expect(height(), 0);
+      expect(find.text('Developed by').hitTestable(), findsOneWidget);
+      expect(find.text('Tricode Lab').hitTestable(), findsOneWidget);
+      await tester.ensureVisible(find.text('Login'));
+      await tester.pumpAndSettle();
+      expect(find.text('Login').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+    tester.view.physicalSize = const Size(411, 891);
+    await tester.pumpAndSettle();
+    expect(height(), closeTo(fullHeight, 1));
+    expect(position().maxScrollExtent, closeTo(0, 1));
+  });
+
+  testWidgets('Pixel 5 full window and smaller phone fit mandatory content', (
+    tester,
+  ) async {
+    // Real emulator configuration measured via ADB: 1080×2340, density 440.
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.padding = const FakeViewPadding(top: 144, bottom: 132);
+    tester.view.viewPadding = const FakeViewPadding(top: 144, bottom: 132);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       const ProviderScope(child: MaterialApp(home: LoginScreen())),
     );
-    expect(tester.getSize(find.byType(LoginHero)).height, closeTo(262, 1));
-    expect(find.byType(AppBar), findsNothing);
-    tester.view.physicalSize = const Size(310, 460);
-    await tester.pumpAndSettle();
-    final compactHeight = tester.getSize(find.byType(LoginHero)).height;
-    expect(compactHeight, lessThan(205));
-    expect(tester.getRect(find.byType(LoginHero)).top, lessThan(20));
-    await tester.ensureVisible(find.text('Tricode Lab'));
-    await tester.pumpAndSettle();
-    expect(find.text('Tricode Lab').hitTestable(), findsOneWidget);
-    tester.view.physicalSize = const Size(390, 844);
+    void checkMandatory() {
+      expect(find.text('Sign in').hitTestable(), findsOneWidget);
+      expect(find.byType(TextField).first.hitTestable(), findsOneWidget);
+      expect(find.byType(TextField).last.hitTestable(), findsOneWidget);
+      expect(find.text('Login').hitTestable(), findsOneWidget);
+      expect(find.text('Developed by').hitTestable(), findsOneWidget);
+      expect(find.text('Tricode Lab').hitTestable(), findsOneWidget);
+      final position = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(SingleChildScrollView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      expect(position.maxScrollExtent, closeTo(0, 1));
+    }
+
+    checkMandatory();
+    final hero = tester.getSize(find.byType(LoginHero)).height;
+    debugPrint('Pixel 5 hero: ${hero}dp');
+    expect(hero, lessThanOrEqualTo(184));
+    final credit = tester.getRect(find.byType(DeveloperCredit));
+    expect(credit.bottom, closeTo((2340 - 132) / 2.75 - 12, 1));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
     tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
     tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 24);
     await tester.pumpAndSettle();
-    expect(tester.getSize(find.byType(LoginHero)).height, closeTo(262, 1));
-    expect(
-      tester.getRect(find.byType(DeveloperCredit)).bottom,
-      closeTo(808, 1),
+    checkMandatory();
+    debugPrint(
+      '320×640 hero: ${tester.getSize(find.byType(LoginHero)).height}dp',
     );
+    expect(tester.getSize(find.byType(LoginHero)).height, lessThan(hero));
     expect(tester.takeException(), isNull);
   });
+
   testWidgets('Credit remains scrollable above the keyboard and safe inset', (
     tester,
   ) async {
@@ -173,17 +253,10 @@ void main() {
         const ProviderScope(child: MaterialApp(home: LoginScreen())),
       );
       await tester.pumpAndSettle();
-      final hero = tester.getRect(find.byType(LoginHero));
-      for (final text in [
-        'Cycle Rider',
-        'RIDER',
-        'Welcome back',
-        'Your ride. Your rental.',
-      ]) {
-        final bounds = tester.getRect(find.text(text));
-        expect(bounds.top, greaterThanOrEqualTo(hero.top));
-        expect(bounds.bottom, lessThanOrEqualTo(hero.bottom));
-      }
+      expect(
+        tester.getSize(find.byType(LoginHero)).height,
+        lessThanOrEqualTo(184),
+      );
       await tester.ensureVisible(find.text('Login'));
       await tester.pumpAndSettle();
       expect(find.text('Login').hitTestable(), findsOneWidget);

@@ -6,98 +6,147 @@ import '../common/widgets/rental_brand_mark.dart';
 class LoginHero extends StatelessWidget {
   const LoginHero({super.key, this.roominess = 1});
 
-  /// A viewport-derived value: 0 is compact, 1 preserves the regular hero.
+  /// The ratio of the actual app window to our regular phone layout.
   final double roominess;
 
   @override
-  Widget build(BuildContext context) {
-    final scale = roominess.clamp(0.0, 1.0).toDouble();
-    double space(double compact, double regular) =>
-        compact + (regular - compact) * scale;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: ColoredBox(
-        color: RentalDesign.ink,
-        child: Stack(
-          children: [
-            const Positioned.fill(child: CustomPaint(painter: _RoadLines())),
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: space(16, 24),
-                vertical: space(12, 20),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final scale = roominess.clamp(0.0, 1.0).toDouble();
+      double space(double small, double regular) =>
+          small + (regular - small) * scale;
+      final height = (184 * scale).clamp(0.0, constraints.maxHeight).toDouble();
+      // A decorative panel must never force the actual form to scroll.
+      // Collapse it entirely if a recognizable compact greeting won't fit.
+      if (height < 48) return const SizedBox.shrink();
+
+      final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final showFull = height >= 118 * textScale && constraints.maxWidth >= 260;
+      final horizontal = space(12, 24);
+      final vertical = showFull ? space(6, 14) : 6.0;
+      final brand = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          RentalBrandMark(size: space(22, 32)),
+          SizedBox(width: space(6, 10)),
+          Flexible(
+            child: Text(
+              'Cycle Rider',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: space(13, 17),
+                fontWeight: FontWeight.w800,
               ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: space(150, 222)),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: space(34, 48)),
-                      child: Row(
-                        children: [
-                          RentalBrandMark(size: space(28, 32)),
-                          const SizedBox(width: 10),
-                          Flexible(
-                            child: Text(
-                              'Cycle Rider',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: space(15, 17),
-                                fontWeight: FontWeight.w800,
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: space(10, 22)),
-                    Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: space(12, 18),
-                        vertical: space(4, 6),
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF30332D),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        'RIDER',
-                        style: TextStyle(
-                          color: RentalDesign.lime,
-                          fontSize: space(10, 11),
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: space(6, 8)),
-                    Text(
-                      'Welcome back',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: space(24, 31),
-                        fontWeight: FontWeight.w800,
-                        height: 1.12,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Your ride. Your rental.',
-                      style: TextStyle(
-                        color: const Color(0xFFC7CBC2),
-                        fontSize: space(13, 15),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
-          ],
+          ),
+        ],
+      );
+      final badge = Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: space(8, 18),
+          vertical: space(3, 6),
         ),
-      ),
-    );
-  }
+        decoration: BoxDecoration(
+          color: const Color(0xFF30332D),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          'RIDER',
+          style: TextStyle(
+            color: RentalDesign.lime,
+            fontSize: space(9, 11),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: ColoredBox(
+          color: RentalDesign.ink,
+          child: SizedBox(
+            height: height,
+            child: Stack(
+              children: [
+                const Positioned.fill(
+                  child: CustomPaint(painter: _RoadLines()),
+                ),
+                Positioned.fill(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: horizontal,
+                      vertical: vertical,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox(
+                        width: (constraints.maxWidth - 2 * horizontal).clamp(
+                          0.0,
+                          double.infinity,
+                        ),
+                        child: showFull
+                            ? Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [brand, badge],
+                                  ),
+                                  SizedBox(height: space(4, 10)),
+                                  Text(
+                                    'Welcome back',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: space(20, 28),
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.12,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Your ride. Your rental.',
+                                    style: TextStyle(
+                                      color: const Color(0xFFC7CBC2),
+                                      fontSize: space(12, 15),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Row(
+                                children: [
+                                  RentalBrandMark(size: space(22, 32)),
+                                  const SizedBox(width: 8),
+                                  const Expanded(
+                                    child: Text(
+                                      'Welcome back',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// Decorative road motif, independent of the form and responsive to width.
