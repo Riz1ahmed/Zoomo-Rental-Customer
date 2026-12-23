@@ -1,36 +1,45 @@
-# E-Bike Customer App — Setup Guide
+# Cycle Rider
 
-## Setup (Same as Admin app)
-1. Use the same Firebase project as the admin app (no new project required).
-2. Run `flutterfire configure --out=lib/data/datasources/remote/firebase_options.dart` for this app to regenerate its Firebase options.
-3. Firebase initialization is handled in `data/datasources/remote/firebase_bootstrap.dart`.
-4. Run `flutter pub get`.
-5. Run `flutter run`.
+Cycle Rider is the Android companion app for Cycle Admin. It gives riders a simple way to submit onboarding information, follow their rental, view payments, and receive updates from the rental operator.
 
-## Client login flow
-- The admin creates a client document (username/password); those credentials are used to sign in to this app.
-- After successful login the session is persisted locally on this device so the user remains signed in across app restarts.
-- On first login the user completes an Info Form (name, phone, address, referrer).
-- After submitting, the status becomes `pendingConfirmation`. The same information form remains editable until admin approval.
-- When the admin confirms the client the app automatically navigates to the Dashboard in real time.
-- Dashboard: next payment date, bike/battery info, cycle status (active/blocked), notifications list
+## Features
 
-## Existing features
-- Passport, récépissé/séjour and proof-of-address upload, replacement, compression and preview.
-- Firebase Cloud Messaging and local notification lifecycle (real-device background/tap/logout verification is still recommended).
-- Payment history and message history; local read/unread state is per client.
-- Bike, battery and rental details are controlled only by the admin.
+- Admin-provisioned rider accounts and persistent sign-in sessions.
+- Rider information form with live validation; information and documents can be updated while waiting for admin approval.
+- Passport, residence-permit and proof-of-address upload, with photo compression and document replacement.
+- Rental dashboard showing bike ID, rental details, next payment date and cycle status (active or blocked).
+- Flexible battery lists with clear main-battery indicators.
+- Payment history, message history and push notifications, including battery changes and account status updates.
+- Responsive sign-in layout, consistent dialogs and user-friendly validation feedback.
 
-## Clean Architecture
-- `lib/presentation/`: screen, widget, notifier and UI state grouped by feature.
-- `lib/domain/entities/`: SDK-independent entities; `usecases/`: application operations; `repositories/`: contracts.
-- `lib/data/`: Firebase and preference adapters, DTO mappers and repository implementations.
-- `lib/core/`: shared utility functions and dependency composition.
+## Technology
 
-Presentation state and dependency injection use Riverpod 3 (Notifier, StreamProvider, FutureProvider); views consume providers and can override repository contracts in tests.
-Presentation invokes application operations; domain depends on repository contracts,
-and concrete Firebase implementations live outside the domain. Firebase initialization
-is in the data layer. No real backend schema or access rules were changed by the refactor.
+Flutter/Dart, Riverpod 3 for state management and dependency injection, Firebase (Cloud Firestore, Cloud Storage and Cloud Messaging), SharedPreferences, Freezed and JSON serialization. The app follows Clean Architecture:
 
-## Security Note
-The same notes from the Admin app README apply here — plain text password, no Firestore Security Rules set yet. Once both apps are running, this should be addressed together.
+- `lib/presentation/` — feature screens, UI widgets and state.
+- `lib/domain/` — entities, repository contracts and use cases.
+- `lib/data/` — Firebase and local preference adapters, DTOs and repositories.
+- `lib/core/` — shared utilities and dependency composition.
+
+## Local development
+
+1. Install Flutter and an Android SDK, and check setup using `flutter doctor`.
+2. Configure an authorized Firebase test project shared with the companion Admin app. Use the FlutterFire CLI to configure this app’s Android package and Firebase options:
+   ```sh
+   flutterfire configure --out=lib/data/datasources/remote/firebase_options.dart
+   ```
+3. Install dependencies, run checks, and launch the app:
+   ```sh
+   flutter pub get
+   flutter analyze
+   flutter test
+   flutter run
+   ```
+4. To create a release-mode APK locally:
+   ```sh
+   flutter build apk --release
+   ```
+
+## Download
+
+Open the [GitHub Releases](https://github.com/Riz1ahmed/Zoomo-Rental-Customer/releases) page and select the APK for your desired version under **Assets**. This release is intended for controlled testing on Android. Use an authorized test environment and non-sensitive test data only; it is not production-ready or intended for handling real personal documents.
